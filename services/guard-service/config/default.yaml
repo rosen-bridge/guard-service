@@ -282,13 +282,28 @@ logs:
 coldStorage:
   startHour: 17 # start of cold storage transaction generation period
   endHour: 19 # end of cold storage transaction generation period
+  maxNativeTransfer: # max wrapped amount of the chain's native token (not raw units) that can be transferred along with tokens; chains without a value are skipped
+    ergo: 1000000000
+    cardano: 10000000
+    bitcoin: 1000000
+    ethereum: '100000000000000000'
+    binance: '100000000000000000'
+  thresholds:
+    default: # unit: multiples of the token's minimum bridge fee
+      low: 15000 # amount to keep in lock address when transferring to cold storage
+      high: 30000 # transfer is triggered when the amount exceeds this value
+    # overrides: # optional, per token (tokenId is the token id on its native residency chain; applies on all chains)
+    #   - tokenId: 'erg'
+    #     low: 10000
+    #     high: 20000
+    #   - tokenId: '<emission token id>'
+    #     enabled: false # never moved to cold storage
 intervals:
   txProcessorInterval: 60
   timeoutProcessorInterval: 3600 # interval to check if events got timeout
   requeueWaitingEventsInterval: 21600 # interval for requeue events which are timeout
   minimumFeeUpdateInterval: 300
 tokensPath: './config/tokens.json' # path to supported tokens of bridge
-thresholdsPath: './config/thresholds.json' # path to thresholds of lock address tokens
 database:
   type: 'sqlite' # options: postgres, sqlite
   path: './sqlite/guard.sqlite' # database path (for sqlite)

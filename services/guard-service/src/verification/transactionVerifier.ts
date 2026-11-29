@@ -12,12 +12,14 @@ import {
   TransactionType,
 } from '@rosen-chains/abstract-chain';
 
+import { getThreshold } from '../coldStorage/utils';
 import Configs from '../configs/configs';
 import { DatabaseAction } from '../db/databaseAction';
 import DatabaseHandler from '../db/databaseHandler';
 import EventOrder from '../event/eventOrder';
 import ChainHandler from '../handlers/chainHandler';
 import MinimumFeeHandler from '../handlers/minimumFeeHandler';
+import { TokenHandler } from '../handlers/tokenHandler';
 import * as TransactionSerializer from '../transaction/transactionSerializer';
 import { ChainNativeToken } from '../utils/constants';
 
@@ -137,10 +139,18 @@ class TransactionVerifier {
    * verifies the cold storage transaction
    * conditions:
    * - tx order is to cold storage address
-   * - at least one asset requires transfer
    * - no forbidden asset is transferred
+   * - `maxNativeTransfer` is configured for the chain
    * - no active cold storage tx exist that is transferring the same token
-   * - transferring assets remain more than low threshold in the lock address
+   * - no transferring token is disabled and thresholds of all transferring
+   *   tokens can be resolved
+   * - transferring tokens are more than high threshold in the lock address and
+   *   remain between low and high thresholds
+   * - threshold of native token can be resolved (if it is not forbidden and
+   *   it is a bridgeable token)
+   * - native token remains between low and high thresholds if it is more
+   *   than high threshold; otherwise at least one token requires transfer and
+   *   transferring native token does not exceed `maxNativeTransfer`
    * @param tx the created payment transaction
    * @returns true if conditions are met
    */
@@ -180,8 +190,16 @@ class TransactionVerifier {
     const nativeTokenId = ChainNativeToken[tx.network];
     const isNativeTokenForbade = forbiddenTokens.includes(nativeTokenId);
 
+    // verify maxNativeTransfer is configured for the chain
+    const maxNativeTransfer = Configs.coldStorageMaxNativeTransfer[tx.network];
+    if (maxNativeTransfer === undefined) {
+      logger.debug(
+        `Transaction [${tx.txId}] is invalid: No maxNativeTransfer is set for chain [${tx.network}]`,
+      );
+      return false;
+    }
+
     // no active cold storage tx exist that is transferring the same token
-    const thresholdsConfig = Configs.thresholds()[tx.network];
     const transferringTokenIds = txOrder[0].assets.tokens.map(
       (token) => token.id,
     );
@@ -208,8 +226,8 @@ class TransactionVerifier {
         return false;
       }
       if (
-        txOrder[0].assets.nativeToken > thresholdsConfig.maxNativeTransfer &&
-        activeTxOrder[0].assets.nativeToken > thresholdsConfig.maxNativeTransfer
+        txOrder[0].assets.nativeToken > maxNativeTransfer &&
+        activeTxOrder[0].assets.nativeToken > maxNativeTransfer
       ) {
         logger.debug(
           `Transaction [${tx.txId}] is invalid: Tx is transferring native token while it is also in transfer by tx [${activeTx.txId}]`,
@@ -224,7 +242,6 @@ class TransactionVerifier {
       lockedAssets,
       txOrder[0].assets,
     );
-    const thresholds = thresholdsConfig.tokens;
 
     // verify transfer conditions for tokens
     let isTransferRequired = false;
@@ -238,7 +255,22 @@ class TransactionVerifier {
           `Tx [${tx.txId}] is transferring token [${tokenId}] which is not in the lock address`,
         );
       }
-      if (lockedBalance.value > thresholds[tokenId].high) {
+      let threshold;
+      try {
+        threshold = getThreshold(tx.network, tokenId);
+      } catch (e) {
+        logger.debug(
+          `Transaction [${tx.txId}] is invalid: Failed to resolve threshold of token [${tokenId}]: ${e}`,
+        );
+        return false;
+      }
+      if (threshold === undefined) {
+        logger.debug(
+          `Transaction [${tx.txId}] is invalid: Transferring disabled token [${tokenId}]`,
+        );
+        return false;
+      }
+      if (lockedBalance.value > threshold.high) {
         isTransferRequired = true;
         const remainingBalance = remainingAssets.tokens.find(
           (token) => token.id === tokenId,
@@ -250,11 +282,11 @@ class TransactionVerifier {
           return false;
         } else {
           if (
-            remainingBalance.value > thresholds[tokenId].high ||
-            remainingBalance.value < thresholds[tokenId].low
+            remainingBalance.value > threshold.high ||
+            remainingBalance.value < threshold.low
           ) {
             logger.debug(
-              `Transaction [${tx.txId}] is invalid: Token [${tokenId}] condition does not satisfy. Expected: [${thresholds[tokenId].high} > ${remainingBalance.value} > ${thresholds[tokenId].low}]`,
+              `Transaction [${tx.txId}] is invalid: Token [${tokenId}] condition does not satisfy. Expected: [${threshold.high} > ${remainingBalance.value} > ${threshold.low}]`,
             );
             return false;
           }
@@ -268,16 +300,31 @@ class TransactionVerifier {
     }
 
     // verify transfer conditions for native token
+    let nativeThreshold;
     if (
       isNativeTokenForbade === false &&
-      lockedAssets.nativeToken > thresholds[nativeTokenId]?.high
+      TokenHandler.getInstance().getTokenMap().getTokenSet(nativeTokenId) !==
+        undefined
+    ) {
+      try {
+        nativeThreshold = getThreshold(tx.network, nativeTokenId);
+      } catch (e) {
+        logger.debug(
+          `Transaction [${tx.txId}] is invalid: Failed to resolve threshold of native token [${nativeTokenId}]: ${e}`,
+        );
+        return false;
+      }
+    }
+    if (
+      nativeThreshold !== undefined &&
+      lockedAssets.nativeToken > nativeThreshold.high
     ) {
       if (
-        remainingAssets.nativeToken > thresholds[nativeTokenId]?.high ||
-        remainingAssets.nativeToken < thresholds[nativeTokenId]?.low
+        remainingAssets.nativeToken > nativeThreshold.high ||
+        remainingAssets.nativeToken < nativeThreshold.low
       ) {
         logger.debug(
-          `Transaction [${tx.txId}] is invalid: Native token condition does not satisfy. Expected: [${thresholds[nativeTokenId]?.high} > ${remainingAssets.nativeToken} > ${thresholds[nativeTokenId]?.low}]`,
+          `Transaction [${tx.txId}] is invalid: Native token condition does not satisfy. Expected: [${nativeThreshold.high} > ${remainingAssets.nativeToken} > ${nativeThreshold.low}]`,
         );
         return false;
       }
@@ -288,9 +335,9 @@ class TransactionVerifier {
         );
         return false;
       }
-      if (txOrder[0].assets.nativeToken > thresholdsConfig.maxNativeTransfer) {
+      if (txOrder[0].assets.nativeToken > maxNativeTransfer) {
         logger.debug(
-          `Transaction [${tx.txId}] is invalid: Transferring unexpected amount of native token [${txOrder[0].assets.nativeToken} > ${thresholdsConfig.maxNativeTransfer}]`,
+          `Transaction [${tx.txId}] is invalid: Transferring unexpected amount of native token [${txOrder[0].assets.nativeToken} > ${maxNativeTransfer}]`,
         );
         return false;
       }
