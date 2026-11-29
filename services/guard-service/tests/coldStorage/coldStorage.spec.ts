@@ -1,6 +1,6 @@
 import { AssetBalance, TransactionType } from '@rosen-chains/abstract-chain';
-import { BITCOIN_CHAIN } from '@rosen-chains/bitcoin';
 import { CARDANO_CHAIN } from '@rosen-chains/cardano';
+import { DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERGO_CHAIN } from '@rosen-chains/ergo';
 
 import ColdStorage from '../../src/coldStorage/coldStorage';
@@ -11,6 +11,7 @@ import {
   mockPaymentTransaction,
 } from '../agreement/testData';
 import DatabaseActionMock from '../db/mocked/databaseAction.mock';
+import { mockGetLatestBridgeFee } from '../event/mocked/minimumFee.mock';
 import { mockTokenPaymentFromErgoEvent } from '../event/testData';
 import ChainHandlerMock, {
   chainHandlerInstance,
@@ -26,6 +27,7 @@ describe('ColdStorage', () => {
       await DatabaseActionMock.clearTables();
       ChainHandlerMock.resetMock();
       ColdStorageMock.restoreMocks();
+      mockGetLatestBridgeFee(10000000n);
     });
 
     /**
@@ -75,7 +77,7 @@ describe('ColdStorage', () => {
 
     /**
      * @target ColdStorage.chainColdStorageProcess should do nothing
-     * when no thresholds is set for the chain
+     * when no maxNativeTransfer is set for the chain
      * @dependencies
      * - ChainHandler
      * - GuardTurn
@@ -88,9 +90,9 @@ describe('ColdStorage', () => {
      * @expected
      * - `getLockAddressAssets` should NOT got called
      */
-    it(`should do nothing when no thresholds is set for the chain`, async () => {
+    it(`should do nothing when no maxNativeTransfer is set for the chain`, async () => {
       // mock ChainHandler `getChain`
-      const chain = BITCOIN_CHAIN;
+      const chain = DOGE_CHAIN;
       ChainHandlerMock.mockChainName(chain);
       // mock `getLockAddressAssets`
       ChainHandlerMock.mockChainFunction(
@@ -513,6 +515,125 @@ describe('ColdStorage', () => {
         chainHandlerInstance.getChain(chain),
         chain,
       );
+    });
+
+    /**
+     * @target ColdStorage.chainColdStorageProcess should not generate transaction
+     * when the token more than its high threshold is disabled
+     * @dependencies
+     * - database
+     * - ChainHandler
+     * - GuardTurn
+     * @scenario
+     * - mock ChainHandler `getChain`
+     *   - mock `getLockAddressAssets` (disabled token amount is huge)
+     * - mock ColdStorage.generateColdStorageTransaction
+     * - mock GuardTurn to return guard index
+     * - run test
+     * - check if function got called
+     * @expected
+     * - `generateColdStorageTransaction` should NOT got called
+     */
+    it(`should not generate transaction when the token more than its high threshold is disabled`, async () => {
+      const chain = CARDANO_CHAIN;
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 200000000n,
+        tokens: [
+          {
+            id: '45fdcb56b039bfba0028f350aaabe0508e4bb4d8c4d7c3c7d481c235.48',
+            value: 999000000000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      ChainHandlerMock.mockChainFunction(chain, 'getMinimumNativeToken', 100n);
+
+      // mock ColdStorage.generateColdStorageTransaction
+      ColdStorageMock.mockFunction('generateColdStorageTransaction');
+
+      // mock GuardTurn to return guard index
+      mockGuardTurn(TestConfigs.guardIndex);
+
+      // run test
+      await ColdStorage.chainColdStorageProcess(chain);
+
+      // `generateColdStorageTransaction` should NOT got called
+      expect(
+        ColdStorageMock.getMockedSpy('generateColdStorageTransaction'),
+      ).not.toHaveBeenCalled();
+    });
+
+    /**
+     * @target ColdStorage.chainColdStorageProcess should abort the chain
+     * when threshold of a token can not be resolved
+     * @dependencies
+     * - database
+     * - ChainHandler
+     * - GuardTurn
+     * @scenario
+     * - mock ChainHandler `getChain`
+     *   - mock `getLockAddressAssets` (a token more than its high threshold)
+     * - mock MinimumFeeHandler `getLatestBridgeFee` to throw for one token
+     * - mock ColdStorage.generateColdStorageTransaction
+     * - mock GuardTurn to return guard index
+     * - run test
+     * - check if function got called
+     * @expected
+     * - `generateColdStorageTransaction` should NOT got called
+     */
+    it(`should abort the chain when threshold of a token can not be resolved`, async () => {
+      const chain = CARDANO_CHAIN;
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 200000000n,
+        tokens: [
+          {
+            id: 'd2f6eb37450a3d568de93d623e69bd0ba1238daacc883d75736abd23.527374457267565465737432',
+            value: 726000000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      ChainHandlerMock.mockChainFunction(chain, 'getMinimumNativeToken', 100n);
+
+      // mock `getLatestBridgeFee` to throw for COMET
+      mockGetLatestBridgeFee((tokenId) => {
+        if (
+          tokenId ===
+          '0cd8c9f416e5b1ca9f986a7f10a84191dfb85941619e49e53c0dc30ebf83324b'
+        )
+          throw Error('Box is not fetched yet');
+        return 10000000n;
+      });
+
+      // mock ColdStorage.generateColdStorageTransaction
+      ColdStorageMock.mockFunction('generateColdStorageTransaction');
+
+      // mock GuardTurn to return guard index
+      mockGuardTurn(TestConfigs.guardIndex);
+
+      // run test
+      await ColdStorage.chainColdStorageProcess(chain);
+
+      // `generateColdStorageTransaction` should NOT got called
+      expect(
+        ColdStorageMock.getMockedSpy('generateColdStorageTransaction'),
+      ).not.toHaveBeenCalled();
     });
   });
 

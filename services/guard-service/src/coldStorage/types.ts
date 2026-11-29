@@ -3,13 +3,27 @@ interface Threshold {
   high: bigint;
 }
 
-interface ChainThresholds {
-  maxNativeTransfer: bigint;
-  tokens: Record<string, Threshold>;
+interface ColdStorageMultipliersConfig {
+  low: number;
+  high: number;
 }
 
-interface ThresholdConfig {
-  [key: string]: ChainThresholds;
+interface ColdStorageThresholdOverrideConfig {
+  tokenId: string;
+  low?: number;
+  high?: number;
+  enabled?: boolean;
 }
 
-export { Threshold, ChainThresholds, ThresholdConfig };
+interface ColdStorageThresholds {
+  default: Threshold;
+  overrides: Record<string, Threshold>;
+  disabledTokens: string[];
+}
+
+export {
+  Threshold,
+  ColdStorageThresholds,
+  ColdStorageMultipliersConfig,
+  ColdStorageThresholdOverrideConfig,
+};
