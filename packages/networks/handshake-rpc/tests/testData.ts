@@ -1,4 +1,4 @@
-export const lockAddress = 'hs1qlhlqd2lvdft9alekqndnplfsq6dj723hk4vx86';
+export const lockAddress = 'hs1qlhlqd2lvdft9alekqndnplfsq6dj723hmfyt8l';
 
 export const blockHeight = 150000;
 export const blockHash =
@@ -427,6 +427,25 @@ export const partialMempoolPaymentTx = {
 };
 
 export const addressBalance = 37989744n; // 600 + 29989144 + 8000000
+
+// `addressCoins` plus a coin of a version 1 address with the same hash
+export const addressCoinsWithOtherVersion = [
+  ...addressCoins,
+  {
+    version: 0,
+    height: 149995,
+    value: 50000000,
+    address: 'hs1plhlqd2lvdft9alekqndnplfsq6dj723hshnq25',
+    covenant: {
+      type: 0,
+      action: 'NONE',
+      items: [],
+    },
+    coinbase: false,
+    hash: 'eeee42b9daebc8e9df6dc50a909fbdc18b750411694750ac87d8ada11dfedeee',
+    index: 0,
+  },
+];
 
 export const otherAddress = 'hs1qehqumchyz76cd0t3faj2ls7hmm6pkec45h4l9c';
 
