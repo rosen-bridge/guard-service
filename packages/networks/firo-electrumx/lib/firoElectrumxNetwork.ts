@@ -500,23 +500,27 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
             this.inputHashToTxId(realTx.txInputs[0].hash),
           );
           if (spentTx) {
-            const sameInputs = realTx.txInputs.every((input, i) => {
-              const spentInput = spentTx.inputs[i];
-              return (
-                spentInput !== undefined &&
-                spentInput.txId === this.inputHashToTxId(input.hash) &&
-                spentInput.index === input.index
-              );
-            });
-            const sameOutputs = realTx.txOutputs.every((output, i) => {
-              const spentOutput = spentTx.outputs[i];
-              return (
-                spentOutput !== undefined &&
-                spentOutput.scriptPubKey ===
-                  Buffer.from(output.script).toString('hex') &&
-                spentOutput.value === BigInt(output.value)
-              );
-            });
+            const sameInputs =
+              spentTx.inputs.length === realTx.txInputs.length &&
+              realTx.txInputs.every((input, i) => {
+                const spentInput = spentTx.inputs[i];
+                return (
+                  spentInput !== undefined &&
+                  spentInput.txId === this.inputHashToTxId(input.hash) &&
+                  spentInput.index === input.index
+                );
+              });
+            const sameOutputs =
+              spentTx.outputs.length === realTx.txOutputs.length &&
+              realTx.txOutputs.every((output, i) => {
+                const spentOutput = spentTx.outputs[i];
+                return (
+                  spentOutput !== undefined &&
+                  spentOutput.scriptPubKey ===
+                    Buffer.from(output.script).toString('hex') &&
+                  spentOutput.value === BigInt(output.value)
+                );
+              });
             if (sameInputs && sameOutputs) {
               actualTxId = spentTx.id;
             }

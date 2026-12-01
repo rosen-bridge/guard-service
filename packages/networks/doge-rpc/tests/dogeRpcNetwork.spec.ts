@@ -44,6 +44,29 @@ describe('DogeRpcNetwork', () => {
     });
   });
 
+  describe('convertToSatoshis', () => {
+    /**
+     * @target `DogeRpcNetwork.convertToSatoshis` should convert scientific-notation values accurately
+     * @dependencies
+     * @scenario
+     * - call convertToSatoshis with values smaller than 1e-6 and normal decimals
+     * @expected
+     * - it should return exact satoshi amounts as bigint
+     */
+    it('should convert scientific-notation values accurately', () => {
+      const network = new DogeRpcNetwork(URL);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const convert = (network as any).convertToSatoshis as (
+        value: number,
+      ) => bigint;
+
+      expect(convert(1e-8)).toEqual(1n);
+      expect(convert(5.46e-6)).toEqual(546n);
+      expect(convert(0)).toEqual(0n);
+      expect(convert(12.3456789)).toEqual(1234567890n);
+    });
+  });
+
   describe('getHeight', () => {
     /**
      * @target `DogeRpcNetwork.getHeight` should return block height successfully

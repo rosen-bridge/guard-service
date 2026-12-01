@@ -116,9 +116,8 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
    * @returns satoshis as a bigint
    */
   protected convertToSatoshis = (value: number): bigint => {
-    const parts = value.toString().split('.');
-    const part1 = ((parts[1] ?? '') + '0'.repeat(8)).substring(0, 8);
-    return BigInt((parts[0] === '0' ? '' : parts[0]) + part1);
+    const parts = value.toFixed(8).split('.');
+    return BigInt((parts[0] === '0' ? '' : parts[0]) + parts[1]);
   };
 
   /**
@@ -184,6 +183,13 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
       );
 
       if (!response.data.result) {
+        if (response.data.error && response.data.error.code !== -5) {
+          throw new FailedError(
+            `Failed to get confirmation for tx [${transactionId}] from Bitcoin RPC: ${JsonBigInt.stringify(
+              response.data,
+            )}`,
+          );
+        }
         this.logger.debug(`tx [${transactionId}] is not found`);
         return -1;
       }
@@ -192,10 +198,16 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
       return -1;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       const baseError = `Failed to get confirmation for tx [${transactionId}] from Bitcoin RPC: `;
       if (e.response) {
-        this.logger.debug(`tx [${transactionId}] is not found`);
-        return -1;
+        if (e.response.data?.error?.code === -5) {
+          this.logger.debug(`tx [${transactionId}] is not found`);
+          return -1;
+        }
+        throw new FailedError(
+          baseError + `${JsonBigInt.stringify(e.response.data)}`,
+        );
       } else if (e.request) {
         throw new NetworkError(baseError + e.message);
       } else {
