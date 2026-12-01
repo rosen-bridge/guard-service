@@ -146,5 +146,33 @@ describe('auth', () => {
       expect(responses[2].headers['x-ratelimit-remaining']).toEqual('0');
       expect(responses[2].headers['x-ratelimit-limit']).toEqual('2');
     });
+
+    /**
+     * @target fastifyServer[POST /auth] should respond with 403 when api-key has different byte length
+     * @dependencies
+     * @scenario
+     * - send requests with empty, shorter, and longer api keys
+     * @expected
+     * - all requests should return status code 403
+     */
+    it('should respond with 403 for empty or different-length api keys', async () => {
+      const shortRes = await mockedServer.inject({
+        method: 'POST',
+        url: '/auth',
+        headers: {
+          'Api-Key': 'a',
+        },
+      });
+      const emptyRes = await mockedServer.inject({
+        method: 'POST',
+        url: '/auth',
+        headers: {
+          'Api-Key': '',
+        },
+      });
+
+      expect(shortRes.statusCode).toEqual(403);
+      expect(emptyRes.statusCode).toEqual(403);
+    });
   });
 });

@@ -529,18 +529,20 @@ class EventOrder {
     }
 
     // add guard network fee to order
-    guardsOrder.push({
-      address: GuardsErgoConfigs.networkFeeRepoAddress,
-      assets: {
-        nativeToken: minimumErg,
-        tokens: [
-          {
-            id: tokenId,
-            value: networkFee,
-          },
-        ],
-      },
-    });
+    if (networkFee > 0n) {
+      guardsOrder.push({
+        address: GuardsErgoConfigs.networkFeeRepoAddress,
+        assets: {
+          nativeToken: minimumErg,
+          tokens: [
+            {
+              id: tokenId,
+              value: networkFee,
+            },
+          ],
+        },
+      });
+    }
 
     return { watchersOrder, guardsOrder };
   };
