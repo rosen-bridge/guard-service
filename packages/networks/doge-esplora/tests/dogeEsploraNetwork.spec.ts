@@ -735,5 +735,40 @@ describe('DogeEsploraNetwork', () => {
       );
       expect(result).toEqual(testData.txId);
     });
+
+    /**
+     * @target `DogeEsploraNetwork.getActualTxId` should not match a spent tx with extra inputs or outputs
+     * @dependencies
+     * @scenario
+     * - mock getSpentTransactionByInputId to return a tx with an extra output
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with different input or output counts', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new DogeEsploraNetwork(
+        'blockcypher-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      vi.spyOn(customNetwork as any, 'getSpentTransactionByInputId') // eslint-disable-line @typescript-eslint/no-explicit-any
+        .mockResolvedValue({
+          ...testData.dogeTx,
+          outputs: [...testData.dogeTx.outputs, testData.dogeTx.outputs[0]],
+        });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
   });
 });

@@ -97,9 +97,8 @@ class DogeRpcNetwork extends PartialDogeNetwork {
    * @returns satoshis as a bigint
    */
   protected convertToSatoshis = (value: number): bigint => {
-    const parts = value.toString().split('.');
-    const part1 = ((parts[1] ?? '') + '0'.repeat(8)).substring(0, 8);
-    return BigInt((parts[0] === '0' ? '' : parts[0]) + part1);
+    const parts = value.toFixed(8).split('.');
+    return BigInt((parts[0] === '0' ? '' : parts[0]) + parts[1]);
   };
 
   /**

@@ -101,6 +101,83 @@ describe('BitcoinRunesRpcNetwork', () => {
 
       expect(result).toEqual(-1);
     });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should throw FailedError
+     * when RPC rejects with a non-not-found error code
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to reject with an HTTP 500 / non--5 RPC error
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw FailedError
+     */
+    it('should throw FailedError when RPC rejects with a non-not-found error', async () => {
+      mockAxiosPostToThrow(ClientType.RPC, {
+        response: {
+          data: {
+            jsonrpc: '2.0',
+            result: null,
+            error: {
+              code: -28,
+              message: 'Loading block index...',
+            },
+          },
+        },
+      });
+
+      await expect(network.getTxConfirmation(testData.txId)).rejects.toThrow(
+        FailedError,
+      );
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should throw FailedError
+     * when RPC returns a non-not-found error body
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return a body with error code -28 and null result
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw FailedError
+     */
+    it('should throw FailedError when RPC returns a non-not-found error body', async () => {
+      mockAxiosPost(ClientType.RPC, {
+        jsonrpc: '2.0',
+        result: null,
+        error: {
+          code: -28,
+          message: 'Loading block index...',
+        },
+        id: testData.requestId,
+      });
+
+      await expect(network.getTxConfirmation(testData.txId)).rejects.toThrow(
+        FailedError,
+      );
+    });
+  });
+
+  describe('convertToSatoshis', () => {
+    /**
+     * @target `BitcoinRunesRpcNetwork.convertToSatoshis` should convert scientific-notation values accurately
+     * @dependencies
+     * @scenario
+     * - call convertToSatoshis with values smaller than 1e-6 and normal decimals
+     * @expected
+     * - it should return exact satoshi amounts as bigint
+     */
+    it('should convert scientific-notation values accurately', () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const convert = (network as any).convertToSatoshis as (
+        value: number,
+      ) => bigint;
+
+      expect(convert(1e-8)).toEqual(1n);
+      expect(convert(5.46e-6)).toEqual(546n);
+      expect(convert(0)).toEqual(0n);
+      expect(convert(0.0001)).toEqual(10000n);
+    });
   });
 
   describe('getAddressAssets', () => {

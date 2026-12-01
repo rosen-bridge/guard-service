@@ -17,6 +17,31 @@ describe('HandshakeRpcNetwork', () => {
     resetAxiosMock();
   });
 
+  describe('convertDollarydoos', () => {
+    /**
+     * @target `HandshakeRpcNetwork.convertDollarydoos` should convert scientific-notation values accurately
+     * @dependencies
+     * @scenario
+     * - call convertDollarydoos with values smaller than 1e-6 and normal decimals
+     * @expected
+     * - it should return exact dollarydoo amounts as bigint
+     */
+    it('should convert scientific-notation values accurately', () => {
+      const network = new HandshakeRpcNetwork(URL);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const convert = (network as any).convertDollarydoos as (
+        value: number,
+      ) => bigint;
+
+      expect(convert(1e-7)).toEqual(0n);
+      expect(convert(6e-7)).toEqual(1n);
+      expect(convert(1e-6)).toEqual(1n);
+      expect(convert(5e-6)).toEqual(5n);
+      expect(convert(0)).toEqual(0n);
+      expect(convert(1.234567)).toEqual(1234567n);
+    });
+  });
+
   describe('getHeight', () => {
     /**
      * @target `HandshakeRpcNetwork.getHeight` should return block height successfully

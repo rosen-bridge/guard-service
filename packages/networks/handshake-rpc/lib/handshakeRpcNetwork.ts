@@ -154,9 +154,8 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
    * @returns dollarydoos as a bigint
    */
   protected convertDollarydoos = (value: number): bigint => {
-    const parts = value.toString().split('.');
-    const part1 = ((parts[1] ?? '') + '0'.repeat(6)).substring(0, 6);
-    return BigInt((parts[0] === '0' ? '' : parts[0]) + part1);
+    const parts = value.toFixed(6).split('.');
+    return BigInt((parts[0] === '0' ? '' : parts[0]) + parts[1]);
   };
 
   /**

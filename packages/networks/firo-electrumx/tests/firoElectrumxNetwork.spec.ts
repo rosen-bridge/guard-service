@@ -791,5 +791,60 @@ describe('FiroElectrumXNetwork', () => {
       );
       expect(result).toEqual(testData.txId);
     });
+
+    /**
+     * @target `FiroElectrumXNetwork.getActualTxId` should not match a spent tx with different input or output counts
+     * @dependencies
+     * - bitcoinjs-lib Psbt
+     * @scenario
+     * - mock spent transaction lookup to return a tx with an extra output
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with different input or output counts', async () => {
+      const firoPayment = new PaymentTransaction(
+        'firo',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.firoPaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new FiroElectrumXNetwork(
+        HOST,
+        PORT,
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? firoPayment : undefined,
+      );
+
+      vi.spyOn(Psbt, 'fromBuffer').mockReturnValue({
+        extractTransaction: vi.fn().mockImplementation(() => {
+          throw new Error('Not finalized');
+        }),
+        txInputs: [
+          {
+            index: 0,
+            hash: Buffer.from(testData.firoTx.inputs[0]!.txId, 'hex').reverse(),
+          },
+        ],
+        txOutputs: testData.firoTx.outputs.map((output) => ({
+          script: Buffer.from(output.scriptPubKey, 'hex'),
+          value: Number(output.value),
+        })),
+      } as unknown as Psbt);
+
+      vi.spyOn(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        customNetwork as any,
+        'getTransactionSpendingInput',
+      ).mockResolvedValue({
+        ...testData.firoTx,
+        outputs: [...testData.firoTx.outputs, testData.firoTx.outputs[0]!],
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
   });
 });

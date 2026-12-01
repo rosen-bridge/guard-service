@@ -456,6 +456,36 @@ describe('ErgoExplorerNetwork', () => {
     });
 
     /**
+     * @target `ErgoExplorerNetwork.getBoxesByTokenId` should paginate correctly
+     * when offset is greater than or equal to limit
+     * @dependencies
+     * @scenario
+     * - mock `getApiV1BoxesUnspentBytokenidP1` of ergo explorer client
+     * - request offset=1, limit=1
+     * @expected
+     * - returned boxes bytes should equal slice(1, 2) of matching boxes
+     */
+    it('should paginate correctly when offset is greater than or equal to limit', async () => {
+      mockGetApiV1BoxesUnspentBytokenidP1();
+      const network = getNetwork();
+      const testTokenId = testTokenIdBoxes[0].assets[0].tokenId;
+
+      const actualBoxes = await network.getBoxesByTokenId(
+        testTokenId,
+        testAddress,
+        1,
+        1,
+      );
+
+      const expectedBoxesBytes = testTokenIdBoxesBytes.slice(1, 2);
+      expect(
+        actualBoxes.map((box) =>
+          Buffer.from(box.sigma_serialize_bytes()).toString('hex'),
+        ),
+      ).toEqual(expectedBoxesBytes);
+    });
+
+    /**
      * @target `ErgoExplorerNetwork.getBoxesByTokenId` should return an empty
      * array if api response contains no `items` field
      * @dependencies
