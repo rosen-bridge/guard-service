@@ -427,6 +427,60 @@ describe('EvmChain', () => {
     });
 
     /**
+     * @target EvmChain.generateMultipleTransactions should include native token order amounts
+     * in the lock-address balance pre-check
+     * @dependencies
+     * @scenario
+     * - spy on hasLockAddressEnoughAssets with a native-token-only payment order
+     * - mock getFeeData and getAddressNextAvailableNonce
+     * - call generateMultipleTransactions
+     * @expected
+     * - hasLockAddressEnoughAssets receives nativeToken >= order native payout amount
+     * - throws NotEnoughAssetsError when lock balance is insufficient
+     */
+    it('should include native token order amounts in the lock-address balance pre-check', async () => {
+      const nativeAmount = 5_000_000_000_000_000n;
+      const nativeOnlyOrder = [
+        {
+          address: TestData.multipleOrders[0].address,
+          assets: {
+            nativeToken: nativeAmount,
+            tokens: [],
+          },
+        },
+      ];
+      const eventId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const txType = TransactionType.payment;
+
+      const network = new TestEvmNetwork();
+      const evmChain = await testUtils.generateChainObject(
+        network,
+        undefined,
+        undefined,
+        TestData.tokenMapWithVariousTestTokens,
+      );
+      const balanceSpy = vi
+        .spyOn(evmChain, 'hasLockAddressEnoughAssets')
+        .mockResolvedValue(false);
+      testUtils.mockGetFeeData(network, new FeeData(10n, 10n, 10n));
+      testUtils.mockGetAddressNextAvailableNonce(network, 54);
+
+      await expect(async () => {
+        await evmChain.generateMultipleTransactions(
+          eventId,
+          txType,
+          nativeOnlyOrder,
+          [],
+          [],
+        );
+      }).rejects.toThrow(NotEnoughAssetsError);
+
+      expect(balanceSpy).toHaveBeenCalledTimes(1);
+      const checkedAssets = balanceSpy.mock.calls[0][0];
+      expect(checkedAssets.nativeToken).toBeGreaterThanOrEqual(nativeAmount);
+    });
+
+    /**
      * @target EvmChain.generateMultipleTransactions should generate tx with next nonce
      * when next available nonce was already used for maximum allowed times
      * @dependencies

@@ -97,15 +97,21 @@ describe('EvmOpStackRpcNetwork', () => {
      */
     it('should fetch estimated l2 gas successfully', async () => {
       // arrange
-      vi.spyOn(network.getProvider(), 'estimateGas').mockResolvedValue(
-        testData.estimatedGas,
-      );
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.estimatedGas);
 
       // act
       const result = await network.callEstimateL2Gas(testData.tx0);
 
       // assert
       expect(result).toEqual(testData.estimatedGas);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: testData.tx0.to,
+        data: testData.tx0.data,
+        value: testData.tx0.value,
+      });
     });
   });
 
