@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { AddressTxsEntity } from '@rosen-bridge/evm-address-tx-extractor';
 import { Repository } from '@rosen-bridge/extended-typeorm';
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { FailedError, UnexpectedApiError } from '@rosen-chains/abstract-chain';
 import { EvmTxStatus } from '@rosen-chains/evm';
 
 import { mockDataSource } from './mocked/dataSource.mock';
@@ -47,6 +47,23 @@ describe('EvmRpcNetwork', () => {
       const result = await network.getHeight();
 
       expect(result).toEqual(testData.blockHeight);
+    });
+
+    /**
+     * @target `EvmRpcNetwork.getHeight` should wrap provider rejections in UnexpectedApiError
+     * @dependencies
+     * @scenario
+     * - mock provider.`getBlockNumber` to reject with an Error
+     * - call getHeight
+     * @expected
+     * - rejects with UnexpectedApiError
+     */
+    it('should wrap provider rejections in UnexpectedApiError', async () => {
+      vi.spyOn(network.getProvider(), 'getBlockNumber').mockRejectedValue(
+        new Error('rpc unavailable'),
+      );
+
+      await expect(network.getHeight()).rejects.toThrow(UnexpectedApiError);
     });
   });
 
@@ -451,13 +468,19 @@ describe('EvmRpcNetwork', () => {
      * - it should be mocked nonce
      */
     it('should return gas estimation successfully', async () => {
-      vi.spyOn(network.getProvider(), 'estimateGas').mockResolvedValue(
-        testData.gasLimit,
-      );
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.gasLimit);
 
       const result = await network.getGasRequired(testData.transaction0);
 
       expect(result).toEqual(testData.gasLimit);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: testData.transaction0.to,
+        data: testData.transaction0.data,
+        value: testData.transaction0.value,
+      });
     });
   });
 

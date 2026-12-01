@@ -56,7 +56,7 @@ class EvmRpcNetwork extends AbstractEvmNetwork {
    */
   getHeight = async (): Promise<number> => {
     try {
-      return this.provider.getBlockNumber();
+      return await this.provider.getBlockNumber();
     } catch (e: unknown) {
       const baseError = `Failed to fetch current height from ${this.chain} RPC: `;
       throw new UnexpectedApiError(baseError + `${e}`);
@@ -306,6 +306,7 @@ class EvmRpcNetwork extends AbstractEvmNetwork {
         from: this.lockAddress,
         to: transaction.to,
         data: transaction.data,
+        value: transaction.value,
       });
       this.logger.debug(
         `requested 'estimateGas' of ${

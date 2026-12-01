@@ -112,11 +112,11 @@ abstract class EvmChain extends AbstractChain<Transaction> {
             `Asset id [${assetId}] is not supported`,
           );
         }
-        orderRequiredAssets = ChainUtils.sumAssetBalance(
-          orderRequiredAssets,
-          singleOrder.assets,
-        );
       }
+      orderRequiredAssets = ChainUtils.sumAssetBalance(
+        orderRequiredAssets,
+        singleOrder.assets,
+      );
     });
     this.logger.debug(
       `Order required assets: ${JsonBigInt.stringify(orderRequiredAssets)}`,
