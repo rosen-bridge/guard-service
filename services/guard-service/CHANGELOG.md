@@ -1,5 +1,11 @@
 # guard-service
 
+## 12.0.1
+
+### Patch Changes
+
+- Patch the `@rosen-bridge/rosen-extractor` to fix Handshake lock address detection
+
 ## 12.0.0
 
 ### Major Changes
