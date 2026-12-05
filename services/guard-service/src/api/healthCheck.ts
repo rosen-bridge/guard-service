@@ -3,6 +3,7 @@ import z from 'zod';
 import { FastifyWithZod } from '@rosen-bridge/fastify-enhanced';
 
 import { getHealthCheck } from '../guard/healthCheck';
+import { authenticateKey } from '../utils/authentication';
 import { HealthStatusTypeSchema, MessageResponseSchema } from './schemas';
 
 /**
@@ -78,9 +79,12 @@ const updateHealthStatusForParameterRoute = (server: FastifyWithZod) => {
         params: z.object({ paramId: z.string() }),
         response: {
           200: HealthStatusTypeSchema,
+          403: MessageResponseSchema,
           500: MessageResponseSchema,
         },
+        security: [{ apiKey: [] }],
       },
+      preHandler: [authenticateKey],
     },
 
     async (request, reply) => {
