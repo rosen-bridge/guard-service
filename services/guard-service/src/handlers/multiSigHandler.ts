@@ -29,6 +29,7 @@ class MultiSigHandler {
       commGuardsPk: Configs.tssKeys.pubs.map((p) => p.curvePub),
       ergoGuardPks: [],
       turnTime: Configs.multiSigTurnTime,
+      turnStartDelay: Configs.multiSigTurnStartDelay,
     });
   }
 
