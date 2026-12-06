@@ -164,9 +164,9 @@ abstract class EvmChain extends AbstractChain<Transaction> {
       firstAvailableNonce + this.configs.activeNonceLengthLimit
     ) {
       throw new MaxActiveNonceExceededError(
-        `Cannot generate transaction: nonce [${lastNonce}] exceeds the active nonce range [${firstAvailableNonce}, ${
-          firstAvailableNonce + this.configs.activeNonceLengthLimit
-        }) (activeNonceLengthLimit: ${this.configs.activeNonceLengthLimit})`,
+        lastNonce,
+        firstAvailableNonce,
+        this.configs.activeNonceLengthLimit,
       );
     }
 
