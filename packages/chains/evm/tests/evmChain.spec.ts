@@ -2153,7 +2153,7 @@ describe('EvmChain', () => {
       );
 
       // run test
-      const result = evmChain.verifyTransactionExtraConditions(paymentTx);
+      const result = await evmChain.verifyTransactionExtraConditions(paymentTx);
 
       // check returned value
       expect(result).toEqual(false);
