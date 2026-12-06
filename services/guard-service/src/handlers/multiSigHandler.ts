@@ -24,7 +24,6 @@ class MultiSigHandler {
       messageEnc: Configs.tssKeys.encryptor,
       secretHex: Configs.guardSecretHex,
       txSignTimeout: Configs.multiSigSignTimeout,
-      multiSigFirstSignDelay: Configs.multiSigFirstSignDelay,
       submit: this.generateSubmitMessageWrapper(MultiSigHandler.CHANNEL),
       guardDetection: DetectionHandler.getInstance().getDetection(),
       commGuardsPk: Configs.tssKeys.pubs.map((p) => p.curvePub),
