@@ -1,4 +1,4 @@
-image: $GITLAB_CI_IMAGE
+image: git.ergopool.io:4567/ergo/operation/node:24.22.3
 
 default:
   interruptible: true
