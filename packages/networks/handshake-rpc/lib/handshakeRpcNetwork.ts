@@ -443,8 +443,7 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
   ): boolean => coin.height === MEMPOOL_COIN_HEIGHT || coin.height > height;
 
   /**
-   * checks if a coin belongs to an address; hsd reports addresses in
-   * lowercase, while bech32 addresses may also be written in uppercase
+   * checks if a coin belongs to an address, ignoring case
    * @param coin the coin
    * @param address the address
    * @returns true if the coin belongs to the address
@@ -452,7 +451,7 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
   protected isAddressCoin = (
     coin: Pick<HandshakeCoin, 'address'>,
     address: string,
-  ): boolean => coin.address === address.toLowerCase();
+  ): boolean => coin.address.toLowerCase() === address.toLowerCase();
 
   /**
    * gets the coins of an address confirmed at a height and spent since then,
