@@ -26,6 +26,10 @@ import { mockPaymentTransaction } from './testData';
 import TestTxAgreement from './testTxAgreement';
 
 describe('TxAgreement', () => {
+  // must match TxAgreement's protocolVersion
+  const protocolVersion = '2.0.0';
+  const majorProtocolVersionChange = '3.0.0';
+
   describe('addTransactionToQueue', () => {
     /**
      * @target TxAgreement.addTransactionToQueue should add transaction to memory queue
@@ -195,6 +199,42 @@ describe('TxAgreement', () => {
 
       // memory queue should be empty
       expect(txAgreement.getTransactionQueue().length).toEqual(0);
+    });
+  });
+
+  describe('signCandidateMessage', () => {
+    /**
+     * @target TxAgreement.signCandidateMessage should return a versioned
+     * signature that verifies against the agreement payload
+     * @dependencies
+     * @scenario
+     * - run test
+     * - check returned value
+     * @expected
+     * - returned signature should be prefixed with the protocol version
+     * - returned signature should verify against `{ txDataHash }` payload
+     */
+    it('should return a versioned signature that verifies against the agreement payload', async () => {
+      const txDataHash = 'txDataHash';
+      const timestamp = Math.round(TestConfigs.currentTimeStamp / 1000);
+
+      // run test
+      const txAgreement = new TestTxAgreement();
+      const signature = await txAgreement.callSignCandidateMessage(
+        txDataHash,
+        timestamp,
+      );
+
+      // check returned value
+      expect(signature.startsWith(`${protocolVersion}:`)).toEqual(true);
+      expect(
+        await txAgreement.callVerifyPayloadSignatureAndVersion(
+          { txDataHash },
+          timestamp,
+          await txAgreement.getSigner().getPk(),
+          signature,
+        ),
+      ).toEqual(true);
     });
   });
 
@@ -1240,7 +1280,7 @@ describe('TxAgreement', () => {
         timestamp: mockedTimestamp,
       });
       const approvals = Array(TestConfigs.guardPublicKeys.length).fill('');
-      approvals[TestConfigs.guardIndex] = 'signature-1';
+      approvals[TestConfigs.guardIndex] = `${protocolVersion}:signature-1`;
       txAgreement.insertTransactionApprovals(txDataHash, approvals);
 
       // get txApprovals
@@ -1301,7 +1341,7 @@ describe('TxAgreement', () => {
         timestamp: timestamp,
       });
       const approvals = Array(TestConfigs.guardPublicKeys.length).fill('');
-      approvals[TestConfigs.guardIndex] = 'signature-1';
+      approvals[TestConfigs.guardIndex] = `${protocolVersion}:signature-1`;
       txAgreement.insertTransactionApprovals(txDataHash, approvals);
 
       // run test
@@ -1320,7 +1360,9 @@ describe('TxAgreement', () => {
       // should store signature in txApprovals
       const txApprovals = txAgreement.getTransactionApprovals().get(txDataHash);
       expect(txApprovals).toBeDefined();
-      expect(txApprovals![TestConfigs.guardIndex]).toEqual('signature-1');
+      expect(txApprovals![TestConfigs.guardIndex]).toEqual(
+        `${protocolVersion}:signature-1`,
+      );
       expect(txApprovals![senderIndex]).toEqual('signature');
     });
 
@@ -1392,8 +1434,8 @@ describe('TxAgreement', () => {
         timestamp: timestamp,
       });
       const approvals = Array(TestConfigs.guardPublicKeys.length).fill('');
-      approvals[TestConfigs.guardIndex] = 'signature-1';
-      approvals[2] = 'signature-2';
+      approvals[TestConfigs.guardIndex] = `${protocolVersion}:signature-1`;
+      approvals[2] = `${protocolVersion}:signature-2`;
       txAgreement.insertTransactionApprovals(txDataHash, approvals);
 
       // get txApprovals
@@ -1511,8 +1553,8 @@ describe('TxAgreement', () => {
         timestamp: timestamp,
       });
       const approvals = Array(TestConfigs.guardPublicKeys.length).fill('');
-      approvals[TestConfigs.guardIndex] = 'signature-1';
-      approvals[2] = 'signature-2';
+      approvals[TestConfigs.guardIndex] = `${protocolVersion}:signature-1`;
+      approvals[2] = `${protocolVersion}:signature-2`;
       txAgreement.insertTransactionApprovals(txDataHash, approvals);
 
       // run test
@@ -1596,7 +1638,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -1670,7 +1718,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', ''];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        '',
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -1744,7 +1798,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -1813,6 +1873,95 @@ describe('TxAgreement', () => {
     });
 
     /**
+     * @target TxAgreement.processApprovalMessage should do nothing
+     * when a signature is not compatible with the protocol version
+     * @dependencies
+     * - database
+     * @scenario
+     * - mock testdata with a signature of a different major protocol version
+     *   or without protocol version
+     * - insert mocked event into db
+     * - mock signer verify function to return true
+     * - insert mocked tx into memory
+     * - mock txAgreement.setTxAsApproved
+     * - run test (call `processMessage`)
+     * - check if function got called
+     * @expected
+     * - `setTxAsApproved` should NOT got called
+     */
+    it.each([
+      ['different major version', `${majorProtocolVersionChange}:signature-4`],
+      ['without version', 'signature-4'],
+    ])(
+      'should do nothing when a signature is not compatible with the protocol version (%s)',
+      async (_, invalidSignature) => {
+        // mock testdata
+        const type = AgreementMessageTypes.approval;
+        const mockedEvent = EventTestData.mockEventTrigger().event;
+        const eventId = EventSerializer.getId(mockedEvent);
+        const paymentTx = mockPaymentTransaction(
+          TransactionType.payment,
+          mockedEvent.toChain,
+          eventId,
+        );
+        const signatures = [
+          `${protocolVersion}:signature-0`,
+          `${protocolVersion}:signature-1`,
+          '',
+          '',
+          invalidSignature,
+        ];
+        const payload = {
+          txJson: paymentTx.toJson(),
+          signatures: signatures,
+        };
+        const senderIndex = 0;
+        const peerId = 'peerId';
+
+        const timestamp = Math.round(TestConfigs.currentTimeStamp / 1000);
+
+        // insert mocked event into db
+        await DatabaseActionMock.insertEventRecord(
+          mockedEvent,
+          EventStatus.pendingPayment,
+        );
+
+        // mock signer verify function to return true
+        const txAgreement = new TestTxAgreement();
+        vi.spyOn(txAgreement.getSigner(), 'verify').mockResolvedValue(true);
+
+        // insert mocked tx into memory
+        const txDataHash = TransactionSerializer.getTxDataHash(paymentTx);
+        txAgreement.insertTransactions(txDataHash, {
+          tx: paymentTx,
+          timestamp: timestamp,
+        });
+
+        // mock txAgreement.setTxAsApproved
+        const mockedSetTxAsApproved = vi.fn();
+        const setTxAsApprovedSpy = vi.spyOn(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          txAgreement as any,
+          'setTxAsApproved',
+        );
+        setTxAsApprovedSpy.mockImplementation(mockedSetTxAsApproved);
+
+        // run test
+        await txAgreement.processMessage(
+          type,
+          payload,
+          'signature',
+          senderIndex,
+          peerId,
+          timestamp,
+        );
+
+        // `setTxAsApproved` should NOT got called
+        expect(mockedSetTxAsApproved).not.toHaveBeenCalled();
+      },
+    );
+
+    /**
      * @target TxAgreement.processApprovalMessage should set tx as approved
      * when required number of signs met for a cold storage tx
      * @dependencies
@@ -1840,7 +1989,13 @@ describe('TxAgreement', () => {
         chain,
         '',
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -1925,7 +2080,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -2019,7 +2180,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,
@@ -2096,7 +2263,13 @@ describe('TxAgreement', () => {
         mockedEvent.toChain,
         eventId,
       );
-      const signatures = ['signature-0', 'signature-1', '', '', 'signature-4'];
+      const signatures = [
+        `${protocolVersion}:signature-0`,
+        `${protocolVersion}:signature-1`,
+        '',
+        '',
+        `${protocolVersion}:signature-4`,
+      ];
       const payload = {
         txJson: paymentTx.toJson(),
         signatures: signatures,

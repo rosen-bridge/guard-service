@@ -249,8 +249,6 @@ class Configs {
     300,
   ); // seconds
 
-  static multiSigFirstSignDelay = 3; // seconds
-
   // logs configs
   static logs;
   static {
@@ -466,6 +464,9 @@ class Configs {
     'ergoMultiSig.signTimeout',
     10 * 60,
   ); // seconds
+  static multiSigTurnStartDelay = config.has('ergoMultiSig.turnStartDelay')
+    ? config.get<number>('ergoMultiSig.turnStartDelay')
+    : undefined; // seconds
 
   // balance handler configs
   static balanceHandler;

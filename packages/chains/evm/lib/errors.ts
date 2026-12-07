@@ -1,6 +1,14 @@
 class MaxActiveNonceExceededError extends Error {
-  constructor(msg: string) {
-    super('MaxActiveNonceExceededError: ' + msg);
+  constructor(
+    surpassedNonce: number,
+    currentNonce: number,
+    maxActiveNonceLengthLimmit: number,
+  ) {
+    super(
+      `MaxActiveNonceExceededError: Nonce [${surpassedNonce}] exceeds the active nonce range [${currentNonce}, ${
+        currentNonce + maxActiveNonceLengthLimmit
+      })`,
+    );
   }
 }
 
