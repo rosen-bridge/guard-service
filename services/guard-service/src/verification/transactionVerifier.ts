@@ -196,13 +196,17 @@ class TransactionVerifier {
     const isNativeTokenForbade = forbiddenTokens.includes(nativeTokenId);
 
     // verify maxNativeTransfer is configured for the chain
-    const maxNativeTransfer = Configs.coldStorageMaxNativeTransfer[tx.network];
-    if (maxNativeTransfer === undefined) {
+    const rawMaxNativeTransfer =
+      Configs.coldStorageMaxNativeTransfer[tx.network];
+    if (rawMaxNativeTransfer === undefined) {
       logger.debug(
         `Transaction [${tx.txId}] is invalid: No maxNativeTransfer is set for chain [${tx.network}]`,
       );
       return false;
     }
+    const maxNativeTransfer = TokenHandler.getInstance()
+      .getTokenMap()
+      .wrapAmount(nativeTokenId, rawMaxNativeTransfer, tx.network).amount;
 
     // no active cold storage tx exist that is transferring the same token
     const transferringTokenIds = txOrder[0].assets.tokens.map(

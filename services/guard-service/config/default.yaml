@@ -284,12 +284,12 @@ logs:
 coldStorage:
   startHour: 17 # start of cold storage transaction generation period
   endHour: 19 # end of cold storage transaction generation period
-  maxNativeTransfer: # max wrapped amount of the chain's native token (not raw units) that can be transferred along with tokens; chains without a value are skipped
+  maxNativeTransfer: # max amount of the chain's native token (in its smallest unit) that can be transferred along with tokens; chains without a value are skipped
     ergo: 1000000000
     cardano: 10000000
     bitcoin: 1000000
-    ethereum: '100000000000000000'
-    binance: '100000000000000000'
+    ethereum: 0 # EVM token transfers carry no native token
+    binance: 0 # EVM token transfers carry no native token
   thresholds:
     default: # unit: multiples of the token's minimum bridge fee
       low: 15000 # amount to keep in lock address when transferring to cold storage
