@@ -9,6 +9,7 @@ import {
   TransactionType,
 } from '@rosen-chains/abstract-chain';
 import { ERGO_CHAIN, ErgoChain } from '@rosen-chains/ergo';
+import { EvmChain, EvmConfigs } from '@rosen-chains/evm';
 
 import TxAgreement from '../agreement/txAgreement';
 import Configs from '../configs/configs';
@@ -99,6 +100,21 @@ class ColdStorage {
         .getConfig()
         .filter((tokenSet) => tokenSet[chainName] !== undefined)
         .map((tokenSet) => tokenSet[chainName]);
+
+      // on EVM chains, each asset needs its own nonce, so limit the number of
+      // assets per run to avoid exceeding `activeNonceLengthLimit`
+      const maxAssets =
+        chain instanceof EvmChain
+          ? Math.max(
+              1,
+              Math.floor(
+                (chain.getChainConfigs() as EvmConfigs).activeNonceLengthLimit /
+                  2,
+              ),
+            )
+          : undefined;
+      let selectedAssetsCount = 0;
+      const skippedAssets: string[] = [];
       chainTokens.forEach((chainToken) => {
         const tokenId = chainToken.tokenId;
         if (forbiddenTokens.includes(tokenId)) {
@@ -116,8 +132,14 @@ class ColdStorage {
         }
         const isNativeToken = chainToken.type === 'native';
         if (isNativeToken) {
-          if (lockedAssets.nativeToken > threshold.high)
+          if (lockedAssets.nativeToken > threshold.high) {
+            if (maxAssets !== undefined && selectedAssetsCount >= maxAssets) {
+              skippedAssets.push(tokenId);
+              return;
+            }
+            selectedAssetsCount++;
             transferringNativeToken = lockedAssets.nativeToken - threshold.low;
+          }
         } else {
           const tokenBalance = lockedAssets.tokens.find(
             (token) => token.id === tokenId,
@@ -127,14 +149,24 @@ class ColdStorage {
               `Expected token [${tokenId}] exist in lock address but found none`,
             );
           else {
-            if (tokenBalance.value > threshold.high)
+            if (tokenBalance.value > threshold.high) {
+              if (maxAssets !== undefined && selectedAssetsCount >= maxAssets) {
+                skippedAssets.push(tokenId);
+                return;
+              }
+              selectedAssetsCount++;
               transferringTokens.push({
                 id: tokenId,
                 value: tokenBalance.value - threshold.low,
               });
+            }
           }
         }
       });
+      if (skippedAssets.length > 0)
+        logger.debug(
+          `Skipped assets [${skippedAssets.join(', ')}] in cold storage tx of chain [${chainName}]: at most [${maxAssets}] assets can be transferred per run`,
+        );
 
       // generate cold storage transaction if any asset should be transferred
       if (

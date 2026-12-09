@@ -2,6 +2,8 @@ import { AssetBalance, TransactionType } from '@rosen-chains/abstract-chain';
 import { CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERGO_CHAIN } from '@rosen-chains/ergo';
+import { ETHEREUM_CHAIN } from '@rosen-chains/ethereum';
+import { EvmChain } from '@rosen-chains/evm';
 
 import ColdStorage from '../../src/coldStorage/coldStorage';
 import { EventStatus, TransactionStatus } from '../../src/utils/constants';
@@ -634,6 +636,176 @@ describe('ColdStorage', () => {
       expect(
         ColdStorageMock.getMockedSpy('generateColdStorageTransaction'),
       ).not.toHaveBeenCalled();
+    });
+
+    /**
+     * @target ColdStorage.chainColdStorageProcess should skip token when
+     * eligible tokens for transfer exceed the limit on EVM chain
+     * @dependencies
+     * - database
+     * - ChainHandler
+     * - GuardTurn
+     * @scenario
+     * - mock ChainHandler `getChain`
+     *   - make the chain an EvmChain instance
+     *   - mock `getChainConfigs`
+     *   - mock `getLockAddressAssets`
+     *   - mock `getMinimumNativeToken`
+     * - mock ColdStorage.generateColdStorageTransaction
+     * - mock GuardTurn to return guard index
+     * - run test
+     * - check if function got called
+     * @expected
+     * - `generateColdStorageTransaction` should got called with only the
+     *   first token in token map order
+     */
+    it(`should skip token when eligible tokens for transfer exceed the limit on EVM chain`, async () => {
+      const chain = ETHEREUM_CHAIN;
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      Object.setPrototypeOf(
+        chainHandlerInstance.getChain(chain),
+        EvmChain.prototype,
+      );
+      // mock `getChainConfigs`
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        activeNonceLengthLimit: 2,
+      });
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 0n,
+        tokens: [
+          {
+            id: '0x96544b7c03c00da7bfddc560351429ee1376f7d8',
+            value: 600000000000n,
+          },
+          {
+            id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+            value: 400000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      // mock `getMinimumNativeToken`
+      ChainHandlerMock.mockChainFunction(chain, 'getMinimumNativeToken', 0n);
+
+      // mock ColdStorage.generateColdStorageTransaction
+      ColdStorageMock.mockFunction('generateColdStorageTransaction');
+
+      // mock GuardTurn to return guard index
+      mockGuardTurn(TestConfigs.guardIndex);
+
+      // run test
+      await ColdStorage.chainColdStorageProcess(chain);
+
+      // `generateColdStorageTransaction` should got called with correct arguments
+      expect(
+        ColdStorageMock.getMockedSpy('generateColdStorageTransaction'),
+      ).toHaveBeenCalledWith(
+        {
+          nativeToken: 0n,
+          tokens: [
+            {
+              id: '0x96544b7c03c00da7bfddc560351429ee1376f7d8',
+              value: 475000000000n,
+            },
+          ],
+        },
+        chainHandlerInstance.getChain(chain),
+        chain,
+      );
+    });
+
+    /**
+     * @target ColdStorage.chainColdStorageProcess should skip native token
+     * when eligible tokens for transfer exceed the limit on EVM chain
+     * @dependencies
+     * - database
+     * - ChainHandler
+     * - GuardTurn
+     * @scenario
+     * - mock ChainHandler `getChain`
+     *   - make the chain an EvmChain instance
+     *   - mock `getChainConfigs`
+     *   - mock `getLockAddressAssets`
+     *   - mock `getMinimumNativeToken`
+     * - mock ColdStorage.generateColdStorageTransaction
+     * - mock GuardTurn to return guard index
+     * - run test
+     * - check if function got called
+     * @expected
+     * - `generateColdStorageTransaction` should got called with both tokens
+     *   and without native token transfer
+     */
+    it(`should skip native token when eligible tokens for transfer exceed the limit on EVM chain`, async () => {
+      const chain = ETHEREUM_CHAIN;
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      Object.setPrototypeOf(
+        chainHandlerInstance.getChain(chain),
+        EvmChain.prototype,
+      );
+      // mock `getChainConfigs`
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        activeNonceLengthLimit: 4,
+      });
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 400000000n,
+        tokens: [
+          {
+            id: '0x96544b7c03c00da7bfddc560351429ee1376f7d8',
+            value: 600000000000n,
+          },
+          {
+            id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+            value: 400000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      // mock `getMinimumNativeToken`
+      ChainHandlerMock.mockChainFunction(chain, 'getMinimumNativeToken', 0n);
+
+      // mock ColdStorage.generateColdStorageTransaction
+      ColdStorageMock.mockFunction('generateColdStorageTransaction');
+
+      // mock GuardTurn to return guard index
+      mockGuardTurn(TestConfigs.guardIndex);
+
+      // run test
+      await ColdStorage.chainColdStorageProcess(chain);
+
+      // `generateColdStorageTransaction` should got called with correct arguments
+      expect(
+        ColdStorageMock.getMockedSpy('generateColdStorageTransaction'),
+      ).toHaveBeenCalledWith(
+        {
+          nativeToken: 0n,
+          tokens: [
+            {
+              id: '0x96544b7c03c00da7bfddc560351429ee1376f7d8',
+              value: 475000000000n,
+            },
+            {
+              id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+              value: 300000000n,
+            },
+          ],
+        },
+        chainHandlerInstance.getChain(chain),
+        chain,
+      );
     });
   });
 

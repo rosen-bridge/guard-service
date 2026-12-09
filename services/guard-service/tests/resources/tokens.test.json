@@ -189,6 +189,24 @@
           "assetName": "72734d44546f6b656e2d6c6f656e"
         }
       }
+    },
+    {
+      "ergo": {
+        "tokenId": "ec210fba106f842d99cea82aa6c57e29570f61ba49cac5c0f8f706d6415067da",
+        "name": "rsETH",
+        "decimals": 9,
+        "type": "EIP-004",
+        "residency": "wrapped",
+        "extra": {}
+      },
+      "ethereum": {
+        "tokenId": "eth",
+        "name": "ETH",
+        "decimals": 18,
+        "type": "native",
+        "residency": "native",
+        "extra": {}
+      }
     }
   ]
 }
