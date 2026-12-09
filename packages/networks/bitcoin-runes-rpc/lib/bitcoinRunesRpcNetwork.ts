@@ -491,7 +491,29 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
           `Fetched runes event for tx [${transactionId}] but got a transfer with txId [${transfer.txid}]`,
         );
       }
-      if (transfer.type === 'send') continue;
+      if (transfer.type !== 'receive') continue;
+
+      const rpcOutput = tx.vout[transfer.vout];
+      if (!rpcOutput || rpcOutput.scriptPubKey.type === 'nulldata') {
+        throw new ImpossibleBehavior(
+          `Runes receive row of tx [${transactionId}] names output [${transfer.vout}], which is missing or an OP_RETURN output`,
+        );
+      }
+
+      if (rpcOutput.scriptPubKey.address === undefined) {
+        // The node returns no address for P2PK, bare multisig and nonstandard outputs, while
+        // Unisat reports one in its own format (the P2PKH form of the pubkey for P2PK, "" for
+        // bare multisig), so the row can't be checked. Credit it anyway so getTransaction stays
+        // correct for every output. This can't credit the lock output: the lock address is a
+        // standard address, so rows for it always take the strict check below.
+        this.logger.error(
+          `Cannot verify runes receive row of tx [${transactionId}]: output [${transfer.vout}] has no address on the node, Unisat reports [${transfer.address}]. Crediting it without the address check`,
+        );
+      } else if (rpcOutput.scriptPubKey.address !== transfer.address) {
+        throw new ImpossibleBehavior(
+          `Runes receive row of tx [${transactionId}] names output [${transfer.vout}] with address [${transfer.address}], but the node reports [${rpcOutput.scriptPubKey.address}]`,
+        );
+      }
 
       bitcoinTx.outputs[transfer.vout].runes.push({
         runeId: transfer.runeId,

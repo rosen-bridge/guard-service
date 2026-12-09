@@ -1971,3 +1971,390 @@ export const unisatInvalidAddressAllUtxoData = {
   msg: 'address invalid',
   data: null,
 };
+
+export const burnTxId =
+  '5071170e6678d734bfd0bb6d1ca4984bebccd02ad142000c85126ba8f2842346';
+export const burnTxBlockHash =
+  '000000000000000000016874d6c2cd14f17fca667db80a99ccdf9fe388386164';
+export const burnTxRawTransactionResponse = {
+  jsonrpc: '2.0',
+  result: {
+    txid: '5071170e6678d734bfd0bb6d1ca4984bebccd02ad142000c85126ba8f2842346',
+    hash: '070a6f1ce7b089320323bd60b743f00dc96bb004334798a3e14d7349c6b9479c',
+    version: 3,
+    size: 290,
+    vsize: 190,
+    weight: 758,
+    locktime: 0,
+    vin: [
+      {
+        txid: '60b0b8b70abf2ef1e2d8178a883165b360d004479456b92aee77263962f5757c',
+        vout: 0,
+        scriptSig: {
+          asm: '',
+          hex: '',
+        },
+        txinwitness: [
+          'ab2a0f3670abf8b4fcaac7a8498ddd38437e05bc371b5e69e3058eeb4a3a2b5a04153872b1e81d71cb14c4ec351527f8a520ad8783e9b172f3d29ae82ffad23a',
+        ],
+        sequence: 4294967295,
+      },
+      {
+        txid: '6d1f5516fe9d6b4c24363bff8a482bf76e814ea0903a57cc566fadc60974a36b',
+        vout: 1,
+        scriptSig: {
+          asm: '',
+          hex: '',
+        },
+        txinwitness: [
+          '6cb932ee710fa5c8a7493550e20bff8019b4ead12cd4bd5cd9719804d06a060876f2837b7eb14b54715b3978095fd6a6362754f9fce5f29143cdb98a6b9f0e9a',
+        ],
+        sequence: 4294967295,
+      },
+    ],
+    vout: [
+      {
+        value: 0.00016339,
+        n: 0,
+        scriptPubKey: {
+          asm: '1 0bc375dac7aae4c6d29917fbf6a628d746aa632b4c60bccdc4ed69dc32cc55cb',
+          desc: 'rawtr(0bc375dac7aae4c6d29917fbf6a628d746aa632b4c60bccdc4ed69dc32cc55cb)#ez7zfgly',
+          hex: '51200bc375dac7aae4c6d29917fbf6a628d746aa632b4c60bccdc4ed69dc32cc55cb',
+          address:
+            'bc1pp0phtkk84tjvd55ezlaldf3g6ar25cetf3stenwya45acvkv2h9s6xkmvk',
+          type: 'witness_v1_taproot',
+        },
+      },
+      {
+        value: 0.0,
+        n: 1,
+        scriptPubKey: {
+          asm: 'OP_RETURN 13 d7943a7eeeda0101',
+          desc: 'raw(6a5d0900d7943a7eeeda0101)#3wqmk6j0',
+          hex: '6a5d0900d7943a7eeeda0101',
+          type: 'nulldata',
+        },
+      },
+    ],
+    hex: '030000000001027c75f562392677ee2ab956944704d060b36531888a17d8e2f12ebf0ab7b8b0600000000000ffffffff6ba37409c6ad6f56cc573a90a04e816ef72b488aff3b36244c6b9dfe16551f6d0100000000ffffffff02d33f0000000000002251200bc375dac7aae4c6d29917fbf6a628d746aa632b4c60bccdc4ed69dc32cc55cb00000000000000000c6a5d0900d7943a7eeeda01010140ab2a0f3670abf8b4fcaac7a8498ddd38437e05bc371b5e69e3058eeb4a3a2b5a04153872b1e81d71cb14c4ec351527f8a520ad8783e9b172f3d29ae82ffad23a01406cb932ee710fa5c8a7493550e20bff8019b4ead12cd4bd5cd9719804d06a060876f2837b7eb14b54715b3978095fd6a6362754f9fce5f29143cdb98a6b9f0e9a00000000',
+    blockhash:
+      '000000000000000000016874d6c2cd14f17fca667db80a99ccdf9fe388386164',
+    confirmations: 10,
+    time: 1795262289,
+    blocktime: 1795262289,
+  },
+  error: null,
+  id: requestId,
+};
+export const burnTxRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'burn',
+        address: '',
+        amount: '28014',
+        height: 976901,
+        txidx: 1000,
+        txid: '5071170e6678d734bfd0bb6d1ca4984bebccd02ad142000c85126ba8f2842346',
+        timestamp: 1795262289,
+        runeId: '952919:126',
+        rune: 'EXAMPLERUNE',
+        spacedRune: 'EXAMPLE\u2022RUNE',
+        divisibility: 0,
+        vout: 0,
+        spentTxid: '',
+        spentVout: 0,
+      },
+      {
+        type: 'send',
+        address:
+          'bc1pc3gpyny6zhzt642ae095sgk9cdm0uz6jw7jxghk9yqr404st99gstgrfk4',
+        amount: '28014',
+        height: 976901,
+        txidx: 1000,
+        txid: '5071170e6678d734bfd0bb6d1ca4984bebccd02ad142000c85126ba8f2842346',
+        timestamp: 1795262289,
+        runeId: '952919:126',
+        rune: 'EXAMPLERUNE',
+        spacedRune: 'EXAMPLE\u2022RUNE',
+        divisibility: 0,
+        vout: 0,
+        spentTxid:
+          '60b0b8b70abf2ef1e2d8178a883165b360d004479456b92aee77263962f5757c',
+        spentVout: 0,
+      },
+    ],
+    height: 976901,
+    start: 0,
+    total: 2,
+  },
+};
+export const mintTxId =
+  'f7b8f5c7782fd674f00018fe43f2b81d12175a4c83025c61911c7cab6ed85871';
+export const mintTxBlockHash =
+  '0000000000000000000047ec043891cf78b1b636ac9bf68606579ba77147bcd6';
+export const mintTxRawTransactionResponse = {
+  jsonrpc: '2.0',
+  result: {
+    txid: 'f7b8f5c7782fd674f00018fe43f2b81d12175a4c83025c61911c7cab6ed85871',
+    hash: 'c81641be0879c896b560c7d937570b66f7bc7af9738f6f95e13c08b22a6a760e',
+    version: 2,
+    size: 180,
+    vsize: 129,
+    weight: 516,
+    locktime: 0,
+    vin: [
+      {
+        txid: '24ccdb39b4cfbfe442b275c5f223f7fa0087ed40b05daf5c532941f09ef5fec8',
+        vout: 0,
+        scriptSig: {
+          asm: '',
+          hex: '',
+        },
+        txinwitness: [
+          '580f4299e3e65b28a159ba47f1a197d3bd90c555cb2da618fe15f13d0d41493db3de07214c4188033220a44cec499660a910d5cc00339041a09b8da0a1c01fdd',
+        ],
+        sequence: 4294967293,
+      },
+    ],
+    vout: [
+      {
+        value: 0.00019678,
+        n: 0,
+        scriptPubKey: {
+          asm: '1 39e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287',
+          desc: 'rawtr(39e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287)#0me26mqn',
+          hex: '512039e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287',
+          address:
+            'bc1p88n6yvv9wc6pd3zdzywmtw3guqluj8lhycm9fteap0nz7ngsx2rsqknj96',
+          type: 'witness_v1_taproot',
+        },
+      },
+      {
+        value: 0.0,
+        n: 1,
+        scriptPubKey: {
+          asm: 'OP_RETURN 13 0114001601',
+          desc: 'raw(6a5d06140114001601)#0qjlkt5w',
+          hex: '6a5d06140114001601',
+          type: 'nulldata',
+        },
+      },
+    ],
+    hex: '02000000000101c8fef59ef04129535caf5db040ed8700faf723f2c575b242e4bfcfb439dbcc240000000000fdffffff02de4c00000000000022512039e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d1032870000000000000000096a5d061401140016010140580f4299e3e65b28a159ba47f1a197d3bd90c555cb2da618fe15f13d0d41493db3de07214c4188033220a44cec499660a910d5cc00339041a09b8da0a1c01fdd00000000',
+    blockhash:
+      '0000000000000000000047ec043891cf78b1b636ac9bf68606579ba77147bcd6',
+    confirmations: 10,
+    time: 1756344184,
+    blocktime: 1756344184,
+  },
+  error: null,
+  id: requestId,
+};
+export const mintTxRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'burn',
+        address: '',
+        amount: '1',
+        height: 912018,
+        txidx: 1000,
+        txid: 'f7b8f5c7782fd674f00018fe43f2b81d12175a4c83025c61911c7cab6ed85871',
+        timestamp: 1756344184,
+        runeId: '1:0',
+        rune: 'UNCOMMON\u2022GOODS',
+        spacedRune: 'UNCOMMON\u2022GOODS',
+        divisibility: 0,
+        vout: 0,
+        spentTxid: '',
+        spentVout: 0,
+      },
+      {
+        type: 'mint',
+        address: '',
+        amount: '1',
+        height: 912018,
+        txidx: 1000,
+        txid: 'f7b8f5c7782fd674f00018fe43f2b81d12175a4c83025c61911c7cab6ed85871',
+        timestamp: 1756344184,
+        runeId: '1:0',
+        rune: 'UNCOMMON\u2022GOODS',
+        spacedRune: 'UNCOMMON\u2022GOODS',
+        divisibility: 0,
+        vout: 0,
+        spentTxid: '',
+        spentVout: 0,
+      },
+    ],
+    height: 912018,
+    start: 0,
+    total: 2,
+  },
+};
+export const lockTxMismatchedAddressRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'receive',
+        address:
+          'bc1px0ad45qrfwc20yfd9wljeytrvfa6tmrcxv6pgxze2svvx00tp7mstj5rpk',
+        amount: '750000',
+        height: 884583,
+        txidx: 2875,
+        txid: 'ac16759cc66ad1f4b9fe49e068d979728302ed6fb566d94665c76a654a93eeb2',
+        timestamp: 1740061000,
+        runeId: '880887:3052',
+        rune: 'ROSENPOCRUNE',
+        spacedRune: 'ROSEN\u2022POC\u2022RUNE',
+        divisibility: 3,
+        vout: 1,
+        spentTxid: '',
+        spentVout: 0,
+      },
+    ],
+    height: 911630,
+    start: 0,
+    total: 1,
+  },
+};
+export const lockTxMissingOutputRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'receive',
+        address:
+          'bc1pvpyum6lxgrfr675wz8v9jxk2jmqvm9nzdly9p2cmvhnawhl0tvtsz73adv',
+        amount: '750000',
+        height: 884583,
+        txidx: 2875,
+        txid: 'ac16759cc66ad1f4b9fe49e068d979728302ed6fb566d94665c76a654a93eeb2',
+        timestamp: 1740061000,
+        runeId: '880887:3052',
+        rune: 'ROSENPOCRUNE',
+        spacedRune: 'ROSEN\u2022POC\u2022RUNE',
+        divisibility: 3,
+        vout: 7,
+        spentTxid: '',
+        spentVout: 0,
+      },
+    ],
+    height: 911630,
+    start: 0,
+    total: 1,
+  },
+};
+export const lockTxOpReturnOutputRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'receive',
+        address: '',
+        amount: '750000',
+        height: 884583,
+        txidx: 2875,
+        txid: 'ac16759cc66ad1f4b9fe49e068d979728302ed6fb566d94665c76a654a93eeb2',
+        timestamp: 1740061000,
+        runeId: '880887:3052',
+        rune: 'ROSENPOCRUNE',
+        spacedRune: 'ROSEN\u2022POC\u2022RUNE',
+        divisibility: 3,
+        vout: 2,
+        spentTxid: '',
+        spentVout: 0,
+      },
+    ],
+    height: 911630,
+    start: 0,
+    total: 1,
+  },
+};
+export const multisigTxId =
+  '9d4e1c27a3f5b86d0e1a7c3b5f2d48e6a0c9b17f3e5d2a4c6b8e0f1a3c5d7e92';
+export const multisigTxRawTransactionResponse = {
+  jsonrpc: '2.0',
+  result: {
+    txid: '9d4e1c27a3f5b86d0e1a7c3b5f2d48e6a0c9b17f3e5d2a4c6b8e0f1a3c5d7e92',
+    hash: '9d4e1c27a3f5b86d0e1a7c3b5f2d48e6a0c9b17f3e5d2a4c6b8e0f1a3c5d7e92',
+    version: 2,
+    size: 100,
+    vsize: 100,
+    weight: 400,
+    locktime: 0,
+    vin: [
+      {
+        txid: '32a02f0d2612225bd41e82d60f80844ae006d10a836e80cef7a83d9ebb9fa92a',
+        vout: 0,
+        scriptSig: {
+          asm: '',
+          hex: '',
+        },
+        txinwitness: [],
+        sequence: 4294967295,
+      },
+    ],
+    vout: [
+      {
+        value: 5.46e-6,
+        n: 0,
+        scriptPubKey: {
+          asm: '1 39e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287',
+          desc: 'rawtr(39e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287)#0me26mqn',
+          hex: '512039e7a23185763416c44d111db5ba28e03fc91ff7263654af3d0be62f4d103287',
+          address:
+            'bc1p88n6yvv9wc6pd3zdzywmtw3guqluj8lhycm9fteap0nz7ngsx2rsqknj96',
+          type: 'witness_v1_taproot',
+        },
+      },
+      {
+        value: 5.46e-6,
+        n: 1,
+        scriptPubKey: {
+          asm: '1 0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798 1 OP_CHECKMULTISIG',
+          desc: 'multi(1,0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798)#gs8559k9',
+          hex: '51210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179851ae',
+          type: 'multisig',
+        },
+      },
+    ],
+    hex: '00',
+    blockhash:
+      '00000000000000000000a34330cefa5f08c714713b84a0595969c7e6b1326123',
+    confirmations: 10,
+    time: 1740061000,
+    blocktime: 1740061000,
+  },
+  error: null,
+  id: requestId,
+};
+export const multisigTxRunesEventResponse = {
+  code: 0,
+  data: {
+    detail: [
+      {
+        type: 'receive',
+        address: '',
+        amount: '500',
+        height: 884583,
+        txidx: 2875,
+        txid: '9d4e1c27a3f5b86d0e1a7c3b5f2d48e6a0c9b17f3e5d2a4c6b8e0f1a3c5d7e92',
+        timestamp: 1740061000,
+        runeId: '880887:3052',
+        rune: 'ROSENPOCRUNE',
+        spacedRune: 'ROSEN\u2022POC\u2022RUNE',
+        divisibility: 3,
+        vout: 1,
+        spentTxid: '',
+        spentVout: 0,
+      },
+    ],
+    height: 911630,
+    start: 0,
+    total: 1,
+  },
+};
