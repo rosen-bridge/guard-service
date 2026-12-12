@@ -243,7 +243,14 @@ class TransactionVerifier {
           `Tx [${tx.txId}] is transferring token [${tokenId}] which is not in the lock address`,
         );
       }
-      if (lockedBalance.value > thresholds[tokenId].high) {
+      const tokenThreshold = thresholds[tokenId];
+      if (tokenThreshold === undefined) {
+        logger.debug(
+          `Transaction [${tx.txId}] is invalid: No cold storage threshold configured for token [${tokenId}]`,
+        );
+        return false;
+      }
+      if (lockedBalance.value > tokenThreshold.high) {
         isTransferRequired = true;
         const remainingBalance = remainingAssets.tokens.find(
           (token) => token.id === tokenId,
@@ -255,11 +262,11 @@ class TransactionVerifier {
           return false;
         } else {
           if (
-            remainingBalance.value > thresholds[tokenId].high ||
-            remainingBalance.value < thresholds[tokenId].low
+            remainingBalance.value > tokenThreshold.high ||
+            remainingBalance.value < tokenThreshold.low
           ) {
             logger.debug(
-              `Transaction [${tx.txId}] is invalid: Token [${tokenId}] condition does not satisfy. Expected: [${thresholds[tokenId].high} > ${remainingBalance.value} > ${thresholds[tokenId].low}]`,
+              `Transaction [${tx.txId}] is invalid: Token [${tokenId}] condition does not satisfy. Expected: [${tokenThreshold.high} > ${remainingBalance.value} > ${tokenThreshold.low}]`,
             );
             return false;
           }

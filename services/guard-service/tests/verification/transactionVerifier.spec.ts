@@ -888,6 +888,70 @@ describe('TransactionVerifier', () => {
 
     /**
      * @target TransactionVerifier.verifyColdStorageTransaction should return false
+     * when a transferred token has no cold storage threshold configured
+     * @dependencies
+     * - ChainHandler
+     * - Configs
+     * - DatabaseAction
+     * - DatabaseHandler
+     * @scenario
+     * - mock transaction transferring an unconfigured token id while native balance satisfies thresholds
+     * - mock ChainHandler `extractTransactionOrder`, `getLockAddressAssets`, `getChainConfigs`
+     * - run test
+     * @expected
+     * - returned value should be false without throwing
+     */
+    it('should return false when a transferred token has no cold storage threshold configured', async () => {
+      const chain = CARDANO_CHAIN;
+      const tx = mockPaymentTransaction(TransactionType.coldStorage, chain);
+      ChainHandlerMock.mockChainName(chain);
+      const coldAddress = `coldAddress`;
+      const unconfiguredTokenId = 'unconfigured-token-id';
+      const order: PaymentOrder = [
+        {
+          address: coldAddress,
+          assets: {
+            nativeToken: 1000000000n,
+            tokens: [
+              {
+                id: unconfiguredTokenId,
+                value: 1000n,
+              },
+            ],
+          },
+        },
+      ];
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'extractTransactionOrder',
+        order,
+      );
+      const lockedAssets: AssetBalance = {
+        nativeToken: 1100000000n,
+        tokens: [
+          {
+            id: unconfiguredTokenId,
+            value: 5000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        addresses: { cold: coldAddress },
+      });
+
+      const result = await TransactionVerifier.verifyColdStorageTransaction(tx);
+
+      expect(result).toEqual(false);
+    });
+
+    /**
+     * @target TransactionVerifier.verifyColdStorageTransaction should return false
      * when remaining native token in lock address will be more than high threshold
      * @dependencies
      * - ChainHandler
