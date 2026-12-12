@@ -427,6 +427,133 @@ describe('EvmChain', () => {
     });
 
     /**
+     * @target EvmChain.generateMultipleTransactions should include native token order amounts
+     * in the lock-address balance pre-check
+     * @dependencies
+     * - TestEvmNetwork
+     * - TestData
+     * - testUtils
+     * - EvmChain.hasLockAddressEnoughAssets
+     * @scenario
+     * - spy on hasLockAddressEnoughAssets with a native-token-only payment order
+     * - mock getFeeData and getAddressNextAvailableNonce
+     * - call generateMultipleTransactions
+     * @expected
+     * - hasLockAddressEnoughAssets receives nativeToken >= order native payout amount
+     * - throws NotEnoughAssetsError when lock balance is insufficient
+     */
+    it('should include native token order amounts in the lock-address balance pre-check', async () => {
+      const nativeAmount = 5_000_000_000_000_000n;
+      const nativeOnlyOrder = [
+        {
+          address: TestData.multipleOrders[0].address,
+          assets: {
+            nativeToken: nativeAmount,
+            tokens: [],
+          },
+        },
+      ];
+      const eventId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const txType = TransactionType.payment;
+
+      const network = new TestEvmNetwork();
+      const evmChain = await testUtils.generateChainObject(
+        network,
+        undefined,
+        undefined,
+        TestData.tokenMapWithVariousTestTokens,
+      );
+      const balanceSpy = vi
+        .spyOn(evmChain, 'hasLockAddressEnoughAssets')
+        .mockResolvedValue(false);
+      testUtils.mockGetFeeData(network, new FeeData(10n, 10n, 10n));
+      testUtils.mockGetAddressNextAvailableNonce(network, 54);
+
+      await expect(async () => {
+        await evmChain.generateMultipleTransactions(
+          eventId,
+          txType,
+          nativeOnlyOrder,
+          [],
+          [],
+        );
+      }).rejects.toThrow(NotEnoughAssetsError);
+
+      expect(balanceSpy).toHaveBeenCalledTimes(1);
+      const checkedAssets = balanceSpy.mock.calls[0][0];
+      expect(checkedAssets.nativeToken).toBeGreaterThanOrEqual(nativeAmount);
+      expect(checkedAssets.tokens).toEqual([]);
+    });
+
+    /**
+     * @target EvmChain.generateMultipleTransactions should count native payout and each ERC-20 token
+     * once for mixed multi-token orders
+     * @dependencies
+     * - TestEvmNetwork
+     * - TestData
+     * - testUtils
+     * - EvmChain.hasLockAddressEnoughAssets
+     * @scenario
+     * - spy on hasLockAddressEnoughAssets with an order containing native token and two ERC-20 tokens
+     * - mock getFeeData and getAddressNextAvailableNonce
+     * - call generateMultipleTransactions
+     * @expected
+     * - hasLockAddressEnoughAssets receives nativeToken >= order native payout amount
+     * - hasLockAddressEnoughAssets receives each ERC-20 token amount once without double-counting
+     */
+    it('should count native payout and each ERC-20 token once for mixed multi-token orders', async () => {
+      const nativeAmount = 5_000_000_000_000_000n;
+      const token1 = {
+        id: '0xedee4752e5a2f595151c94762fb38e5730357785',
+        value: 1_000n,
+      };
+      const token2 = {
+        id: '0xedee4752e5a2f595151c94762fb38e5730357786',
+        value: 2_500n,
+      };
+      const mixedOrder = [
+        {
+          address: TestData.multipleOrders[0].address,
+          assets: {
+            nativeToken: nativeAmount,
+            tokens: [token1, token2],
+          },
+        },
+      ];
+      const eventId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      const txType = TransactionType.payment;
+
+      const network = new TestEvmNetwork();
+      const evmChain = await testUtils.generateChainObject(
+        network,
+        undefined,
+        undefined,
+        TestData.tokenMapWithVariousTestTokens,
+      );
+      const balanceSpy = vi
+        .spyOn(evmChain, 'hasLockAddressEnoughAssets')
+        .mockResolvedValue(false);
+      testUtils.mockGetFeeData(network, new FeeData(10n, 10n, 10n));
+      testUtils.mockGetAddressNextAvailableNonce(network, 54);
+
+      await expect(async () => {
+        await evmChain.generateMultipleTransactions(
+          eventId,
+          txType,
+          mixedOrder,
+          [],
+          [],
+        );
+      }).rejects.toThrow(NotEnoughAssetsError);
+
+      expect(balanceSpy).toHaveBeenCalledTimes(1);
+      const checkedAssets = balanceSpy.mock.calls[0][0];
+      expect(checkedAssets.nativeToken).toBeGreaterThanOrEqual(nativeAmount);
+      expect(checkedAssets.nativeToken).toBeLessThan(nativeAmount * 2n);
+      expect(checkedAssets.tokens).toEqual([token1, token2]);
+    });
+
+    /**
      * @target EvmChain.generateMultipleTransactions should generate tx with next nonce
      * when next available nonce was already used for maximum allowed times
      * @dependencies
