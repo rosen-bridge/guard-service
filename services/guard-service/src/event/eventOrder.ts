@@ -445,11 +445,19 @@ class EventOrder {
         id: tokenId,
         value: watcherTokenAmount,
       });
-    if (watcherEmissionAmount > 0)
-      watcherTokens.push({
-        id: GuardsErgoConfigs.emissionTokenId,
-        value: watcherEmissionAmount,
-      });
+    if (watcherEmissionAmount > 0) {
+      const existingEmissionToken = watcherTokens.find(
+        (token) => token.id === GuardsErgoConfigs.emissionTokenId,
+      );
+      if (existingEmissionToken) {
+        existingEmissionToken.value += watcherEmissionAmount;
+      } else {
+        watcherTokens.push({
+          id: GuardsErgoConfigs.emissionTokenId,
+          value: watcherEmissionAmount,
+        });
+      }
+    }
 
     // add watcher boxes to order
     outPermits.forEach((permit) => {
