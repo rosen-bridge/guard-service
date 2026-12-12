@@ -730,6 +730,77 @@ describe('EventOrder', () => {
     });
 
     /**
+     * @target EventOrder.eventRewardOrder should merge watcher token and emission share
+     * when bridging the emission token
+     * @dependencies
+     * - ChainHandler
+     * - GuardsErgoConfigs
+     * - GuardsCardanoConfigs
+     * - tokenMap
+     * - mockTokenPaymentEvent
+     * @scenario
+     * - mock token payment event whose targetChainTokenId matches emissionTokenId
+     * - run EventOrder.eventRewardOrder with watchersEmissionSharePercent > 0
+     * @expected
+     * - each watcher reward output should contain only one entry for emissionTokenId
+     *   with value equal to watcherTokenAmount + watcherEmissionAmount
+     */
+    it('should merge watcher token and emission share when bridging the emission token', () => {
+      const fee: ChainMinimumFee = {
+        bridgeFee: 20000000n,
+        networkFee: 30000n,
+        rsnRatio: 1000000000n,
+        feeRatio: 0n,
+        rsnRatioDivisor,
+        feeRatioDivisor,
+      };
+      const paymentTxId = '';
+      const mockedEvent = mockTokenPaymentEvent();
+      const unmergedWID = {
+        wid: TestUtils.generateRandomId(),
+        boxValue: 11000000n,
+      };
+
+      const chain = mockedEvent.event.fromChain;
+      ChainHandlerMock.mockChainName(chain);
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getChainConfigs',
+        GuardsCardanoConfigs.chainConfigs,
+      );
+
+      const originalEmissionTokenId = GuardsErgoConfigs.emissionTokenId;
+      GuardsErgoConfigs.emissionTokenId = mockedEvent.event.targetChainTokenId;
+      try {
+        const result = EventOrder.eventRewardOrder(
+          mockedEvent.event,
+          [unmergedWID],
+          fee,
+          paymentTxId,
+          fromChainRwt,
+          rwtCount,
+          10000000n,
+          mockedEvent.WIDs,
+        );
+
+        expect(result.watchersOrder.length).toEqual(6);
+        result.watchersOrder.forEach((watcherOrder) => {
+          expect(watcherOrder.assets.tokens.length).toEqual(2);
+          expect(watcherOrder.assets.tokens[0]).toEqual({
+            id: fromChainRwt,
+            value: rwtCount,
+          });
+          expect(watcherOrder.assets.tokens[1]).toEqual({
+            id: mockedEvent.event.targetChainTokenId,
+            value: 1666666n + 666n,
+          });
+        });
+      } finally {
+        GuardsErgoConfigs.emissionTokenId = originalEmissionTokenId;
+      }
+    });
+
+    /**
      * @target EventOrder.eventRewardOrder should replace bridgeFee
      * on native token payment when it is less than expected value
      * @dependencies
