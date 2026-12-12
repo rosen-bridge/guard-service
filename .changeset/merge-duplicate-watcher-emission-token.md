@@ -2,4 +2,4 @@
 'guard-service': patch
 ---
 
-Merge duplicate emission token entries in watcher reward outputs when the bridged token matches `emissionTokenId`.
+Combine the two watcher reward amounts into one entry when the bridged token is the emission token. Upgrade guards together: mixed versions can compute different reward orders for these transfers.
