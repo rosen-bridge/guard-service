@@ -97,15 +97,51 @@ describe('EvmOpStackRpcNetwork', () => {
      */
     it('should fetch estimated l2 gas successfully', async () => {
       // arrange
-      vi.spyOn(network.getProvider(), 'estimateGas').mockResolvedValue(
-        testData.estimatedGas,
-      );
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.estimatedGas);
 
       // act
       const result = await network.callEstimateL2Gas(testData.tx0);
 
       // assert
       expect(result).toEqual(testData.estimatedGas);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: testData.tx0.to,
+        data: testData.tx0.data,
+        value: testData.tx0.value,
+      });
+    });
+
+    /**
+     * @target `EvmOpStackRpcNetwork.estimateL2Gas` should forward non-zero transaction value to estimateGas
+     * @dependencies
+     * - provider.estimateGas
+     * - testData
+     * @scenario
+     * - clone test transaction with a non-zero native value
+     * - mock provider.`estimateGas` to return mocked estimatedGas
+     * - call estimateL2Gas
+     * @expected
+     * - provider.estimateGas should receive the exact non-zero value
+     */
+    it('should forward non-zero transaction value to estimateGas', async () => {
+      const payableTx = testData.tx0.clone();
+      payableTx.value = 1_000_000_000_000_000n;
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.estimatedGas);
+
+      const result = await network.callEstimateL2Gas(payableTx);
+
+      expect(result).toEqual(testData.estimatedGas);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: payableTx.to,
+        data: payableTx.data,
+        value: 1_000_000_000_000_000n,
+      });
     });
   });
 

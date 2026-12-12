@@ -306,6 +306,7 @@ class EvmRpcNetwork extends AbstractEvmNetwork {
         from: this.lockAddress,
         to: transaction.to,
         data: transaction.data,
+        value: transaction.value,
       });
       this.logger.debug(
         `requested 'estimateGas' of ${
