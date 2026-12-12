@@ -36,7 +36,7 @@ const logger = DefaultLogger.getInstance().child(import.meta.url);
 
 class TxAgreement extends Communicator {
   private static instance: TxAgreement;
-  protected readonly protocolVersion = '1.0.0';
+  protected readonly protocolVersion = '2.0.0';
   protected static CHANNEL = 'tx-agreement';
   protected static dialer: RosenDialerNode;
   protected transactionQueue: PaymentTransaction[];
@@ -506,17 +506,14 @@ class TxAgreement extends Communicator {
     const approvedGuards: number[] = [];
     for (let i = 0; i < signatures.length; i++) {
       if (signatures[i] === '') continue;
-      const message = Communicator.generatePayloadToSign(
-        { txDataHash },
-        timestamp,
-        this.guardPks[i],
-        this.protocolVersion,
-      );
+      // each signature carries the protocol version of its signer, which may
+      // differ from ours (and the sender's) in minor/patch
       if (
-        !(await this.messageEnc.verify(
-          message,
-          signatures[i],
+        !(await this.verifyPayloadSignatureAndVersion(
+          { txDataHash },
+          timestamp,
           this.guardPks[i],
+          signatures[i],
         ))
       ) {
         logger.warn(baseError + `but guard [${i}] signature doesn't verify`);
@@ -647,6 +644,8 @@ class TxAgreement extends Communicator {
 
   /**
    * signs an agreement message
+   * the signature is in the same versioned format (`<version>:<raw signature>`)
+   * as the ones other guards send in their agreement responses
    * @param txDataHash hash of the serialized payment transaction being agreed on
    * @param timestamp
    */
@@ -654,14 +653,8 @@ class TxAgreement extends Communicator {
     txDataHash: string,
     timestamp: number,
   ): Promise<string> => {
-    return await this.messageEnc.sign(
-      Communicator.generatePayloadToSign(
-        { txDataHash },
-        timestamp,
-        this.guardPks[this.index],
-        this.protocolVersion,
-      ),
-    );
+    const payload: GuardResponse = { txDataHash };
+    return await this.signPayload(payload, timestamp);
   };
 
   /**

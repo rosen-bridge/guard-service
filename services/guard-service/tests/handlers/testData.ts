@@ -1,5 +1,7 @@
+import { Fee } from '@rosen-bridge/minimum-fee';
 import { BITCOIN_CHAIN, BTC } from '@rosen-chains/bitcoin';
 import { ADA, CARDANO_CHAIN } from '@rosen-chains/cardano';
+import { ERGO_CHAIN } from '@rosen-chains/ergo';
 
 import { ChainAddressBalanceEntity } from '../../src/db/entities/chainAddressBalanceEntity';
 
@@ -156,3 +158,38 @@ export const mockCardanoBalances: ChainAddressBalanceEntity[] = [
 );
 
 export const mockPartialCardanoBalances = mockCardanoBalances.slice(0, 4);
+
+// minimum fee configs of a token, ordered from oldest to newest
+export const mockMinimumFees: Fee[] = [
+  {
+    heights: { [CARDANO_CHAIN]: 100, [BITCOIN_CHAIN]: 150, [ERGO_CHAIN]: 200 },
+    configs: {
+      [BITCOIN_CHAIN]: {
+        bridgeFee: 50n,
+        networkFee: 5n,
+        rsnRatio: 1n,
+        rsnRatioDivisor: 1n,
+        feeRatio: 1n,
+      },
+      [CARDANO_CHAIN]: {
+        bridgeFee: 100n,
+        networkFee: 10n,
+        rsnRatio: 1n,
+        rsnRatioDivisor: 1n,
+        feeRatio: 1n,
+      },
+    },
+  },
+  {
+    heights: { [CARDANO_CHAIN]: 300, [ERGO_CHAIN]: 400 },
+    configs: {
+      [CARDANO_CHAIN]: {
+        bridgeFee: 200n,
+        networkFee: 20n,
+        rsnRatio: 1n,
+        rsnRatioDivisor: 1n,
+        feeRatio: 1n,
+      },
+    },
+  },
+];
