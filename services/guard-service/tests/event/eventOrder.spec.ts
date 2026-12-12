@@ -730,6 +730,59 @@ describe('EventOrder', () => {
     });
 
     /**
+     * @target EventOrder.eventRewardOrder should omit network fee box on token payment when networkFee is zero
+     * @dependencies
+     * - ChainHandler
+     * - GuardsCardanoConfigs
+     * - tokenMap
+     * - mockTokenPaymentEvent
+     * @scenario
+     * - mock token payment event with networkFee equal to 0n
+     * - run EventOrder.eventRewardOrder
+     * @expected
+     * - guardsOrder should not include a zero-amount networkFeeRepoAddress token output
+     */
+    it('should omit network fee box on token payment when networkFee is zero', () => {
+      const fee: ChainMinimumFee = {
+        bridgeFee: 0n,
+        networkFee: 0n,
+        rsnRatio: 1000000000n,
+        feeRatio: 0n,
+        rsnRatioDivisor,
+        feeRatioDivisor,
+      };
+      const mockedEvent = mockTokenPaymentEvent();
+      mockedEvent.event.networkFee = '0';
+      const unmergedWID = {
+        wid: TestUtils.generateRandomId(),
+        boxValue: 11000000n,
+      };
+      const chain = mockedEvent.event.fromChain;
+      ChainHandlerMock.mockChainName(chain);
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getChainConfigs',
+        GuardsCardanoConfigs.chainConfigs,
+      );
+
+      const result = EventOrder.eventRewardOrder(
+        mockedEvent.event,
+        [unmergedWID],
+        fee,
+        '',
+        fromChainRwt,
+        rwtCount,
+        10000000n,
+        mockedEvent.WIDs,
+      );
+
+      const networkFeeOrders = result.guardsOrder.filter(
+        (order) => order.address === GuardsErgoConfigs.networkFeeRepoAddress,
+      );
+      expect(networkFeeOrders).toHaveLength(0);
+    });
+
+    /**
      * @target EventOrder.eventRewardOrder should replace bridgeFee
      * on native token payment when it is less than expected value
      * @dependencies
