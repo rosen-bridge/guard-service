@@ -945,5 +945,157 @@ describe('DogeBlockcypherNetwork', () => {
       );
       expect(result).toEqual(testData.txId);
     });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getActualTxId` should not match a spent tx with an extra trailing output
+     * @dependencies
+     * - DogeBlockcypherNetwork.getSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - spy on getSpentTransactionByInputId to return a tx with an extra trailing output
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing output', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new DogeBlockcypherNetwork(
+        'blockcypher-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      vi.spyOn(customNetwork, 'getSpentTransactionByInputId').mockResolvedValue(
+        {
+          ...testData.dogeTx,
+          outputs: [...testData.dogeTx.outputs, testData.dogeTx.outputs[0]],
+        },
+      );
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getActualTxId` should not match a spent tx with an extra trailing input
+     * @dependencies
+     * - DogeBlockcypherNetwork.getSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - spy on getSpentTransactionByInputId to return a tx with an extra trailing input
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing input', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new DogeBlockcypherNetwork(
+        'blockcypher-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      vi.spyOn(customNetwork, 'getSpentTransactionByInputId').mockResolvedValue(
+        {
+          ...testData.dogeTx,
+          inputs: [...testData.dogeTx.inputs, testData.dogeTx.inputs[0]],
+        },
+      );
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getActualTxId` should not match or throw when spent tx has fewer outputs
+     * @dependencies
+     * - DogeBlockcypherNetwork.getSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - spy on getSpentTransactionByInputId to return a tx with fewer outputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash without throwing
+     */
+    it('should not match or throw when spent tx has fewer outputs', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new DogeBlockcypherNetwork(
+        'blockcypher-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      vi.spyOn(customNetwork, 'getSpentTransactionByInputId').mockResolvedValue(
+        {
+          ...testData.dogeTx,
+          outputs: testData.dogeTx.outputs.slice(0, -1),
+        },
+      );
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getActualTxId` should not match or throw when spent tx has fewer inputs
+     * @dependencies
+     * - DogeBlockcypherNetwork.getSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - spy on getSpentTransactionByInputId to return a tx with fewer inputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash without throwing
+     */
+    it('should not match or throw when spent tx has fewer inputs', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new DogeBlockcypherNetwork(
+        'blockcypher-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      vi.spyOn(customNetwork, 'getSpentTransactionByInputId').mockResolvedValue(
+        {
+          ...testData.dogeTx,
+          inputs: testData.dogeTx.inputs.slice(0, -1),
+        },
+      );
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
   });
 });

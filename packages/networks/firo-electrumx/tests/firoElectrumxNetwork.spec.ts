@@ -7,6 +7,7 @@ import {
   TransactionType,
   UnexpectedApiError,
 } from '@rosen-chains/abstract-chain';
+import { FiroTx } from '@rosen-chains/firo';
 
 import FiroElectrumXNetwork from '../lib/firoElectrumxNetwork';
 import {
@@ -22,6 +23,17 @@ vi.mock('@rosen-bridge/firo-scanner', async (importOriginal) => {
   const mock = await import('./mocked/electrumxSocket.mock');
   return { ...ref, ElectrumXSocket: mock.ElectrumXSocket };
 });
+
+class TestFiroElectrumXNetwork extends FiroElectrumXNetwork {
+  mockGetTransactionSpendingInput =
+    vi.fn<(index: number, txId: string) => Promise<FiroTx | undefined>>();
+
+  protected getTransactionSpendingInput = (
+    index: number,
+    txId: string,
+  ): Promise<FiroTx | undefined> =>
+    this.mockGetTransactionSpendingInput(index, txId);
+}
 
 describe('FiroElectrumXNetwork', () => {
   const HOST = 'address';
@@ -790,6 +802,222 @@ describe('FiroElectrumXNetwork', () => {
         testData.firoTx.inputs[0]!.txId,
       );
       expect(result).toEqual(testData.txId);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.getActualTxId` should not match a spent tx with an extra trailing output
+     * @dependencies
+     * - bitcoinjs-lib Psbt.fromBuffer
+     * - TestFiroElectrumXNetwork.mockGetTransactionSpendingInput
+     * - testData
+     * @scenario
+     * - stub getTransactionSpendingInput via TestFiroElectrumXNetwork to return a tx with an extra trailing output
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing output', async () => {
+      const firoPayment = new PaymentTransaction(
+        'firo',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.firoPaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestFiroElectrumXNetwork(
+        HOST,
+        PORT,
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? firoPayment : undefined,
+      );
+
+      vi.spyOn(Psbt, 'fromBuffer').mockReturnValue({
+        extractTransaction: vi.fn().mockImplementation(() => {
+          throw new Error('Not finalized');
+        }),
+        txInputs: [
+          {
+            index: 0,
+            hash: Buffer.from(testData.firoTx.inputs[0]!.txId, 'hex').reverse(),
+          },
+        ],
+        txOutputs: testData.firoTx.outputs.map((output) => ({
+          script: Buffer.from(output.scriptPubKey, 'hex'),
+          value: Number(output.value),
+        })),
+      } as unknown as Psbt);
+
+      customNetwork.mockGetTransactionSpendingInput.mockResolvedValue({
+        ...testData.firoTx,
+        outputs: [...testData.firoTx.outputs, testData.firoTx.outputs[0]!],
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.getActualTxId` should not match a spent tx with an extra trailing input
+     * @dependencies
+     * - bitcoinjs-lib Psbt.fromBuffer
+     * - TestFiroElectrumXNetwork.mockGetTransactionSpendingInput
+     * - testData
+     * @scenario
+     * - stub getTransactionSpendingInput via TestFiroElectrumXNetwork to return a tx with an extra trailing input
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing input', async () => {
+      const firoPayment = new PaymentTransaction(
+        'firo',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.firoPaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestFiroElectrumXNetwork(
+        HOST,
+        PORT,
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? firoPayment : undefined,
+      );
+
+      vi.spyOn(Psbt, 'fromBuffer').mockReturnValue({
+        extractTransaction: vi.fn().mockImplementation(() => {
+          throw new Error('Not finalized');
+        }),
+        txInputs: [
+          {
+            index: 0,
+            hash: Buffer.from(testData.firoTx.inputs[0]!.txId, 'hex').reverse(),
+          },
+        ],
+        txOutputs: testData.firoTx.outputs.map((output) => ({
+          script: Buffer.from(output.scriptPubKey, 'hex'),
+          value: Number(output.value),
+        })),
+      } as unknown as Psbt);
+
+      customNetwork.mockGetTransactionSpendingInput.mockResolvedValue({
+        ...testData.firoTx,
+        inputs: [...testData.firoTx.inputs, testData.firoTx.inputs[0]!],
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.getActualTxId` should not match when spent tx has fewer outputs
+     * @dependencies
+     * - bitcoinjs-lib Psbt.fromBuffer
+     * - TestFiroElectrumXNetwork.mockGetTransactionSpendingInput
+     * - testData
+     * @scenario
+     * - stub getTransactionSpendingInput via TestFiroElectrumXNetwork to return a tx with fewer outputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match when spent tx has fewer outputs', async () => {
+      const firoPayment = new PaymentTransaction(
+        'firo',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.firoPaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestFiroElectrumXNetwork(
+        HOST,
+        PORT,
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? firoPayment : undefined,
+      );
+
+      vi.spyOn(Psbt, 'fromBuffer').mockReturnValue({
+        extractTransaction: vi.fn().mockImplementation(() => {
+          throw new Error('Not finalized');
+        }),
+        txInputs: [
+          {
+            index: 0,
+            hash: Buffer.from(testData.firoTx.inputs[0]!.txId, 'hex').reverse(),
+          },
+        ],
+        txOutputs: testData.firoTx.outputs.map((output) => ({
+          script: Buffer.from(output.scriptPubKey, 'hex'),
+          value: Number(output.value),
+        })),
+      } as unknown as Psbt);
+
+      customNetwork.mockGetTransactionSpendingInput.mockResolvedValue({
+        ...testData.firoTx,
+        outputs: testData.firoTx.outputs.slice(0, -1),
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.getActualTxId` should not match when spent tx has fewer inputs
+     * @dependencies
+     * - bitcoinjs-lib Psbt.fromBuffer
+     * - TestFiroElectrumXNetwork.mockGetTransactionSpendingInput
+     * - testData
+     * @scenario
+     * - stub getTransactionSpendingInput via TestFiroElectrumXNetwork to return a tx with fewer inputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match when spent tx has fewer inputs', async () => {
+      const firoPayment = new PaymentTransaction(
+        'firo',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.firoPaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestFiroElectrumXNetwork(
+        HOST,
+        PORT,
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? firoPayment : undefined,
+      );
+
+      vi.spyOn(Psbt, 'fromBuffer').mockReturnValue({
+        extractTransaction: vi.fn().mockImplementation(() => {
+          throw new Error('Not finalized');
+        }),
+        txInputs: [
+          {
+            index: 0,
+            hash: Buffer.from(testData.firoTx.inputs[0]!.txId, 'hex').reverse(),
+          },
+        ],
+        txOutputs: testData.firoTx.outputs.map((output) => ({
+          script: Buffer.from(output.scriptPubKey, 'hex'),
+          value: Number(output.value),
+        })),
+      } as unknown as Psbt);
+
+      customNetwork.mockGetTransactionSpendingInput.mockResolvedValue({
+        ...testData.firoTx,
+        inputs: testData.firoTx.inputs.slice(0, -1),
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
     });
   });
 });

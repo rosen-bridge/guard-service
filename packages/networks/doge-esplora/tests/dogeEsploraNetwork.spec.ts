@@ -5,6 +5,7 @@ import {
   PaymentTransaction,
   TransactionType,
 } from '@rosen-chains/abstract-chain';
+import { DogeTx } from '@rosen-chains/doge';
 
 import DogeEsploraNetwork from '../lib/dogeEsploraNetwork';
 import {
@@ -13,6 +14,17 @@ import {
   resetAxiosMock,
 } from './mocked/rateLimitedAxios.mock';
 import * as testData from './testData';
+
+class TestDogeEsploraNetwork extends DogeEsploraNetwork {
+  mockGetSpentTransactionByInputId =
+    vi.fn<(index: number, txId: string) => Promise<DogeTx | undefined>>();
+
+  protected getSpentTransactionByInputId = (
+    index: number,
+    txId: string,
+  ): Promise<DogeTx | undefined> =>
+    this.mockGetSpentTransactionByInputId(index, txId);
+}
 
 describe('DogeEsploraNetwork', () => {
   let network: DogeEsploraNetwork;
@@ -734,6 +746,150 @@ describe('DogeEsploraNetwork', () => {
         testData.dogeTx.inputs[0].txId,
       );
       expect(result).toEqual(testData.txId);
+    });
+
+    /**
+     * @target `DogeEsploraNetwork.getActualTxId` should not match a spent tx with an extra trailing output
+     * @dependencies
+     * - TestDogeEsploraNetwork.mockGetSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - mock getSpentTransactionByInputId via TestDogeEsploraNetwork to return a tx with an extra trailing output
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing output', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestDogeEsploraNetwork(
+        'esplora-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      customNetwork.mockGetSpentTransactionByInputId.mockResolvedValue({
+        ...testData.dogeTx,
+        outputs: [...testData.dogeTx.outputs, testData.dogeTx.outputs[0]],
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeEsploraNetwork.getActualTxId` should not match a spent tx with an extra trailing input
+     * @dependencies
+     * - TestDogeEsploraNetwork.mockGetSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - mock getSpentTransactionByInputId via TestDogeEsploraNetwork to return a tx with an extra trailing input
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash instead of spentTx.id
+     */
+    it('should not match a spent tx with an extra trailing input', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestDogeEsploraNetwork(
+        'esplora-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      customNetwork.mockGetSpentTransactionByInputId.mockResolvedValue({
+        ...testData.dogeTx,
+        inputs: [...testData.dogeTx.inputs, testData.dogeTx.inputs[0]],
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeEsploraNetwork.getActualTxId` should not match or throw when spent tx has fewer outputs
+     * @dependencies
+     * - TestDogeEsploraNetwork.mockGetSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - mock getSpentTransactionByInputId via TestDogeEsploraNetwork to return a tx with fewer outputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash without throwing
+     */
+    it('should not match or throw when spent tx has fewer outputs', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestDogeEsploraNetwork(
+        'esplora-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      customNetwork.mockGetSpentTransactionByInputId.mockResolvedValue({
+        ...testData.dogeTx,
+        outputs: testData.dogeTx.outputs.slice(0, -1),
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
+    });
+
+    /**
+     * @target `DogeEsploraNetwork.getActualTxId` should not match or throw when spent tx has fewer inputs
+     * @dependencies
+     * - TestDogeEsploraNetwork.mockGetSpentTransactionByInputId
+     * - testData
+     * @scenario
+     * - mock getSpentTransactionByInputId via TestDogeEsploraNetwork to return a tx with fewer inputs than realTx
+     * - run getActualTxId
+     * @expected
+     * - it should return the original unsigned hash without throwing
+     */
+    it('should not match or throw when spent tx has fewer inputs', async () => {
+      const dogePayment = new PaymentTransaction(
+        'doge',
+        testData.unsignedTxId,
+        'eventId',
+        Buffer.from(testData.dogePaymentBytes, 'hex'),
+        TransactionType.payment,
+      );
+
+      const customNetwork = new TestDogeEsploraNetwork(
+        'esplora-url',
+        async (txId: string) =>
+          txId === testData.unsignedTxId ? dogePayment : undefined,
+      );
+
+      customNetwork.mockGetSpentTransactionByInputId.mockResolvedValue({
+        ...testData.dogeTx,
+        inputs: testData.dogeTx.inputs.slice(0, -1),
+      });
+
+      const result = await customNetwork.getActualTxId(testData.unsignedTxId);
+
+      expect(result).toEqual(testData.unsignedTxId);
     });
   });
 });

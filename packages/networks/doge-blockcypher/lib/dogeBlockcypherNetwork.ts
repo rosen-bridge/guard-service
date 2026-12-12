@@ -642,18 +642,22 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
             Buffer.from(realTx.txInputs[0].hash.reverse()).toString('hex'),
           );
           if (spentTx) {
-            const sameInputs = realTx.txInputs.every(
-              (input, i) =>
-                spentTx.inputs[i].txId ===
-                  Buffer.from(input.hash.reverse()).toString('hex') &&
-                spentTx.inputs[i].index === input.index,
-            );
-            const sameOutputs = realTx.txOutputs.every(
-              (output, i) =>
-                spentTx.outputs[i].scriptPubKey ===
-                  Buffer.from(output.script).toString('hex') &&
-                spentTx.outputs[i].value === BigInt(output.value),
-            );
+            const sameInputs =
+              spentTx.inputs.length === realTx.txInputs.length &&
+              realTx.txInputs.every(
+                (input, i) =>
+                  spentTx.inputs[i].txId ===
+                    Buffer.from(input.hash.reverse()).toString('hex') &&
+                  spentTx.inputs[i].index === input.index,
+              );
+            const sameOutputs =
+              spentTx.outputs.length === realTx.txOutputs.length &&
+              realTx.txOutputs.every(
+                (output, i) =>
+                  spentTx.outputs[i].scriptPubKey ===
+                    Buffer.from(output.script).toString('hex') &&
+                  spentTx.outputs[i].value === BigInt(output.value),
+              );
             if (sameInputs && sameOutputs) {
               actualTxId = spentTx.id;
             }
