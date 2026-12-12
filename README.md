@@ -7,6 +7,8 @@
   <img src="https://img.shields.io/github/last-commit/rosen-bridge/guard-service">
 <p>
 
+.
+
 Guard Service is a core component of [Rosen Bridge](https://rosen.tech), responsible for validating approved events and executing cross-chain transactions through a multi-signature or threshold signing scheme.
 
 It operates as part of the second layer in Rosen's architecture, where Guards independently verify events reported by Watchers and collectively sign transactions on target chains.
