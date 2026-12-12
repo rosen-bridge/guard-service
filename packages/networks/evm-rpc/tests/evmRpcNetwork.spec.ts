@@ -451,13 +451,49 @@ describe('EvmRpcNetwork', () => {
      * - it should be mocked nonce
      */
     it('should return gas estimation successfully', async () => {
-      vi.spyOn(network.getProvider(), 'estimateGas').mockResolvedValue(
-        testData.gasLimit,
-      );
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.gasLimit);
 
       const result = await network.getGasRequired(testData.transaction0);
 
       expect(result).toEqual(testData.gasLimit);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: testData.transaction0.to,
+        data: testData.transaction0.data,
+        value: testData.transaction0.value,
+      });
+    });
+
+    /**
+     * @target `EvmRpcNetwork.getGasRequired` should forward non-zero transaction value to estimateGas
+     * @dependencies
+     * - provider.estimateGas
+     * - testData
+     * @scenario
+     * - clone test transaction with a non-zero native value
+     * - mock provider.`estimateGas` to return mocked gasLimit
+     * - call getGasRequired
+     * @expected
+     * - provider.estimateGas should receive the exact non-zero value
+     */
+    it('should forward non-zero transaction value to estimateGas', async () => {
+      const payableTx = testData.transaction0.clone();
+      payableTx.value = 1_000_000_000_000_000n;
+      const estimateGasSpy = vi
+        .spyOn(network.getProvider(), 'estimateGas')
+        .mockResolvedValue(testData.gasLimit);
+
+      const result = await network.getGasRequired(payableTx);
+
+      expect(result).toEqual(testData.gasLimit);
+      expect(estimateGasSpy).toHaveBeenCalledWith({
+        from: testData.lockAddress,
+        to: payableTx.to,
+        data: payableTx.data,
+        value: 1_000_000_000_000_000n,
+      });
     });
   });
 
