@@ -6,6 +6,7 @@ import {
 } from '@rosen-chains/abstract-chain';
 import { CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { ERGO_CHAIN } from '@rosen-chains/ergo';
+import { ETHEREUM_CHAIN } from '@rosen-chains/ethereum';
 
 import EventSerializer from '../../src/event/eventSerializer';
 import { TokenHandler } from '../../src/handlers/tokenHandler';
@@ -2118,6 +2119,217 @@ describe('TransactionVerifier', () => {
       // mock `getLatestBridgeFee` to throw
       mockGetLatestBridgeFee(() => {
         throw Error('Box is not fetched yet');
+      });
+
+      // run test
+      const result = await TransactionVerifier.verifyColdStorageTransaction(tx);
+
+      // verify returned value
+      expect(result).toEqual(false);
+    });
+
+    /**
+     * @target TransactionVerifier.verifyColdStorageTransaction should return true
+     * when only a token is transferred on EVM chain while native
+     * token is also more than high threshold
+     * @dependencies
+     * - ChainHandler
+     * @scenario
+     * - mock transaction
+     * - mock ChainHandler
+     *   - mock `extractTransactionOrder`
+     *   - mock `getLockAddressAssets`
+     *   - mock `getChainConfigs`
+     * - run test
+     * - verify returned value
+     * @expected
+     * - returned value should be true
+     */
+    it('should return true when only a token is transferred on EVM chain while native token is also more than high threshold', async () => {
+      const chain = ETHEREUM_CHAIN;
+      // mock transaction
+      const tx = mockPaymentTransaction(TransactionType.coldStorage, chain);
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      // mock `extractTransactionOrder`
+      const coldAddress = `coldAddress`;
+      const order: PaymentOrder = [
+        {
+          address: coldAddress,
+          assets: {
+            nativeToken: 0n,
+            tokens: [
+              {
+                id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+                value: 300000000n,
+              },
+            ],
+          },
+        },
+      ];
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'extractTransactionOrder',
+        order,
+      );
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 400000000n,
+        tokens: [
+          {
+            id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+            value: 400000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      // mock `getChainConfigs`
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        addresses: { cold: coldAddress },
+      });
+
+      // run test
+      const result = await TransactionVerifier.verifyColdStorageTransaction(tx);
+
+      // verify returned value
+      expect(result).toEqual(true);
+    });
+
+    /**
+     * @target TransactionVerifier.verifyColdStorageTransaction should return true
+     * when only native token is transferred while a token is also more than
+     * high threshold
+     * @dependencies
+     * - ChainHandler
+     * @scenario
+     * - mock transaction
+     * - mock ChainHandler
+     *   - mock `extractTransactionOrder`
+     *   - mock `getLockAddressAssets`
+     *   - mock `getChainConfigs`
+     * - run test
+     * - verify returned value
+     * @expected
+     * - returned value should be true
+     */
+    it('should return true when only native token is transferred while a token is also more than high threshold', async () => {
+      const chain = ETHEREUM_CHAIN;
+      // mock transaction
+      const tx = mockPaymentTransaction(TransactionType.coldStorage, chain);
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      // mock `extractTransactionOrder`
+      const coldAddress = `coldAddress`;
+      const order: PaymentOrder = [
+        {
+          address: coldAddress,
+          assets: {
+            nativeToken: 300000000n,
+            tokens: [],
+          },
+        },
+      ];
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'extractTransactionOrder',
+        order,
+      );
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 400000000n,
+        tokens: [
+          {
+            id: '0x0347618c0eec9e7a65d87e161673d77b6171f31f',
+            value: 400000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      // mock `getChainConfigs`
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        addresses: { cold: coldAddress },
+      });
+
+      // run test
+      const result = await TransactionVerifier.verifyColdStorageTransaction(tx);
+
+      // verify returned value
+      expect(result).toEqual(true);
+    });
+
+    /**
+     * @target TransactionVerifier.verifyColdStorageTransaction should return false
+     * when token is transferred with minimum native token while native token
+     * is more than high threshold
+     * @dependencies
+     * - ChainHandler
+     * @scenario
+     * - mock transaction
+     * - mock ChainHandler
+     *   - mock `extractTransactionOrder`
+     *   - mock `getLockAddressAssets`
+     *   - mock `getChainConfigs`
+     * - run test
+     * - verify returned value
+     * @expected
+     * - returned value should be false
+     */
+    it('should return false when token is transferred with minimum native token while native token is more than high threshold', async () => {
+      const chain = CARDANO_CHAIN;
+      // mock transaction
+      const tx = mockPaymentTransaction(TransactionType.coldStorage, chain);
+      // mock ChainHandler `getChain`
+      ChainHandlerMock.mockChainName(chain);
+      // mock `extractTransactionOrder`
+      const coldAddress = `coldAddress`;
+      const order: PaymentOrder = [
+        {
+          address: coldAddress,
+          assets: {
+            nativeToken: 1000000n,
+            tokens: [
+              {
+                id: 'bb2250e4c589539fd141fbbd2c322d380f1ce2aaef812cd87110d61b.527374434f4d4554565465737432',
+                value: 100000000000n,
+              },
+            ],
+          },
+        },
+      ];
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'extractTransactionOrder',
+        order,
+      );
+      // mock `getLockAddressAssets`
+      const lockedAssets: AssetBalance = {
+        nativeToken: 1100000000n,
+        tokens: [
+          {
+            id: 'bb2250e4c589539fd141fbbd2c322d380f1ce2aaef812cd87110d61b.527374434f4d4554565465737432',
+            value: 500000000000n,
+          },
+        ],
+      };
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getLockAddressAssets',
+        lockedAssets,
+        true,
+      );
+      // mock `getChainConfigs`
+      ChainHandlerMock.mockChainFunction(chain, 'getChainConfigs', {
+        addresses: { cold: coldAddress },
       });
 
       // run test

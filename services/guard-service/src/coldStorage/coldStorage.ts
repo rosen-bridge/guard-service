@@ -1,4 +1,5 @@
 import { Buffer } from 'buffer';
+import { shuffle } from 'lodash-es';
 
 import { DefaultLogger } from '@rosen-bridge/abstract-logger';
 import {
@@ -95,11 +96,13 @@ class ColdStorage {
       const transferringTokens: TokenInfo[] = [];
       const forbiddenTokens =
         await DatabaseHandler.getWaitingEventsRequiredTokens();
-      const chainTokens = TokenHandler.getInstance()
-        .getTokenMap()
-        .getConfig()
-        .filter((tokenSet) => tokenSet[chainName] !== undefined)
-        .map((tokenSet) => tokenSet[chainName]);
+      const chainTokens = shuffle(
+        TokenHandler.getInstance()
+          .getTokenMap()
+          .getConfig()
+          .filter((tokenSet) => tokenSet[chainName] !== undefined)
+          .map((tokenSet) => tokenSet[chainName]),
+      );
 
       // on EVM chains, each asset needs its own nonce, so limit the number of
       // assets per run to avoid exceeding `activeNonceLengthLimit`

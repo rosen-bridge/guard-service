@@ -1,3 +1,5 @@
+import { shuffle } from 'lodash-es';
+
 import { AssetBalance, TransactionType } from '@rosen-chains/abstract-chain';
 import { CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { DOGE_CHAIN } from '@rosen-chains/doge';
@@ -22,6 +24,12 @@ import TestConfigs from '../testUtils/testConfigs';
 import TestUtils from '../testUtils/testUtils';
 import { mockGuardTurn } from '../utils/mocked/guardTurn.mock';
 import ColdStorageMock from './coldStorage.mock';
+
+// wrap `shuffle` so tests can override it, it's the original function by default
+vi.mock('lodash-es', async (importOriginal) => {
+  const original = await importOriginal<typeof import('lodash-es')>();
+  return { ...original, shuffle: vi.fn(original.shuffle) };
+});
 
 describe('ColdStorage', () => {
   describe('chainColdStorageProcess', () => {
@@ -652,6 +660,7 @@ describe('ColdStorage', () => {
      *   - mock `getLockAddressAssets`
      *   - mock `getMinimumNativeToken`
      * - mock ColdStorage.generateColdStorageTransaction
+     * - mock `shuffle` to keep the token map order
      * - mock GuardTurn to return guard index
      * - run test
      * - check if function got called
@@ -697,6 +706,9 @@ describe('ColdStorage', () => {
       // mock ColdStorage.generateColdStorageTransaction
       ColdStorageMock.mockFunction('generateColdStorageTransaction');
 
+      // mock `shuffle` to keep the token map order
+      vi.mocked(shuffle).mockImplementationOnce((items) => items as unknown[]);
+
       // mock GuardTurn to return guard index
       mockGuardTurn(TestConfigs.guardIndex);
 
@@ -735,6 +747,7 @@ describe('ColdStorage', () => {
      *   - mock `getLockAddressAssets`
      *   - mock `getMinimumNativeToken`
      * - mock ColdStorage.generateColdStorageTransaction
+     * - mock `shuffle` to keep the token map order
      * - mock GuardTurn to return guard index
      * - run test
      * - check if function got called
@@ -779,6 +792,9 @@ describe('ColdStorage', () => {
 
       // mock ColdStorage.generateColdStorageTransaction
       ColdStorageMock.mockFunction('generateColdStorageTransaction');
+
+      // mock `shuffle` to keep the token map order
+      vi.mocked(shuffle).mockImplementationOnce((items) => items as unknown[]);
 
       // mock GuardTurn to return guard index
       mockGuardTurn(TestConfigs.guardIndex);

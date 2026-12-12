@@ -154,8 +154,9 @@ class TransactionVerifier {
    * - threshold of native token can be resolved (if it is not forbidden and
    *   it is a bridgeable token)
    * - native token remains between low and high thresholds if it is more
-   *   than high threshold; otherwise at least one token requires transfer and
-   *   transferring native token does not exceed `maxNativeTransfer`
+   *   than high threshold and tx is transferring it; otherwise at least one
+   *   token requires transfer and transferring native token does not exceed
+   *   `maxNativeTransfer`
    * @param tx the created payment transaction
    * @returns true if conditions are met
    */
@@ -324,9 +325,12 @@ class TransactionVerifier {
         return false;
       }
     }
+    // on EVM chains, each asset is transferred in a separate tx, so a tx that
+    // is not transferring native token should not be rejected because of it
     if (
       nativeThreshold !== undefined &&
-      lockedAssets.nativeToken > nativeThreshold.high
+      lockedAssets.nativeToken > nativeThreshold.high &&
+      txOrder[0].assets.nativeToken > 0n
     ) {
       if (
         remainingAssets.nativeToken > nativeThreshold.high ||
