@@ -58,11 +58,10 @@ const initApiServer = async () => {
       ) => {
         if (
           req.headers.origin &&
-          Configs.apiAllowedOrigins.filter((item) =>
-            req.headers.origin?.includes(item),
-          ).length > 0
+          Configs.apiAllowedOrigins.includes(req.headers.origin)
         ) {
           callback(null, { origin: true });
+          return;
         }
         callback(null, { origin: false });
       };
