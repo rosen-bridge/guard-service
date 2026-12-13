@@ -25,6 +25,7 @@ binance:
       heightGap: 1600 # number of blocks in each batch in fast-forward feature (it has no effect if `isEnabled` is false)
       checkNonceAtHeight: false # checks the address nonce at the batch height. Enable this only when your RPC API supports historical requests (it has no effect if `isEnabled` is false)
   maxParallelTx: 2 # maximum number of txs to be processed with the same nonce (note that only one of these transactions will be succeed)
+  activeNonceLengthLimit: 10 # maximum number of distinct nonces that can be in flight at once (orthogonal to maxParallelTx, which limits txs per nonce). Total in-flight txs <= maxParallelTx * activeNonceLengthLimit
   gasPriceSlippage: 50 # allowed slippage percentage for gas price
   gasLimitSlippage: 50 # allowed slippage percentage for gas limit
   gasLimitMultiplier: 3 # a multiplication of current gas limit will be used in txs
@@ -192,6 +193,7 @@ ethereum:
       heightGap: 100 # number of blocks in each batch in fast-forward feature (it has no effect if `isEnabled` is false)
       checkNonceAtHeight: false # checks the address nonce at the batch height. Enable this only when your RPC API supports historical requests (it has no effect if `isEnabled` is false)
   maxParallelTx: 2 # maximum number of txs to be processed with the same nonce (note that only one of these transactions will be succeed)
+  activeNonceLengthLimit: 10 # maximum number of distinct nonces that can be in flight at once (orthogonal to maxParallelTx, which limits txs per nonce). Total in-flight txs <= maxParallelTx * activeNonceLengthLimit
   gasPriceSlippage: 50 # allowed slippage percentage for gas price
   gasLimitSlippage: 50 # allowed slippage percentage for gas limit
   gasLimitMultiplier: 3 # a multiplication of current gas limit will be used in txs
@@ -282,13 +284,28 @@ logs:
 coldStorage:
   startHour: 17 # start of cold storage transaction generation period
   endHour: 19 # end of cold storage transaction generation period
+  maxNativeTransfer: # max amount of the chain's native token (in its smallest unit) that can be transferred along with tokens; chains without a value are skipped
+    ergo: 1000000000
+    cardano: 10000000
+    bitcoin: 1000000
+    ethereum: 0 # EVM token transfers carry no native token
+    binance: 0 # EVM token transfers carry no native token
+  thresholds:
+    default: # unit: multiples of the token's minimum bridge fee
+      low: 15000 # amount to keep in lock address when transferring to cold storage
+      high: 30000 # transfer is triggered when the amount exceeds this value
+    # overrides: # optional, per token (tokenId is the token id on its native residency chain; applies on all chains)
+    #   - tokenId: 'erg'
+    #     low: 10000
+    #     high: 20000
+    #   - tokenId: '<emission token id>'
+    #     enabled: false # never moved to cold storage
 intervals:
   txProcessorInterval: 60
   timeoutProcessorInterval: 3600 # interval to check if events got timeout
   requeueWaitingEventsInterval: 21600 # interval for requeue events which are timeout
   minimumFeeUpdateInterval: 300
 tokensPath: './config/tokens.json' # path to supported tokens of bridge
-thresholdsPath: './config/thresholds.json' # path to thresholds of lock address tokens
 database:
   type: 'sqlite' # options: postgres, sqlite
   path: './sqlite/guard.sqlite' # database path (for sqlite)
@@ -398,4 +415,5 @@ balanceHandler:
       rpc: 9999
 ergoMultiSig:
   turnTime: 60
+  turnStartDelay: 5
   signTimeout: 600

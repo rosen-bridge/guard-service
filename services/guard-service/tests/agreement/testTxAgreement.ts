@@ -76,6 +76,22 @@ class TestTxAgreement extends TxAgreement {
     this.updateEventOrOrderOfApprovedTx(tx);
 
   getSigner = () => this.messageEnc;
+
+  callSignCandidateMessage = (txDataHash: string, timestamp: number) =>
+    this.signCandidateMessage(txDataHash, timestamp);
+
+  callVerifyPayloadSignatureAndVersion = (
+    payload: unknown,
+    timestamp: number,
+    publicKey: string,
+    signature: string,
+  ) =>
+    this.verifyPayloadSignatureAndVersion(
+      payload,
+      timestamp,
+      publicKey,
+      signature,
+    );
 }
 
 export default TestTxAgreement;

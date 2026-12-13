@@ -185,8 +185,23 @@ logs:
 coldStorage:
   startHour: 17
   endHour: 19
+  maxNativeTransfer:
+    ergo: 1000000000
+    cardano: 10000000
+  thresholds:
+    default:
+      low: 10
+      high: 30
+    overrides:
+      - tokenId: 'erg'
+        low: 12500
+        high: 56900
+      - tokenId: '0cd8c9f416e5b1ca9f986a7f10a84191dfb85941619e49e53c0dc30ebf83324b'
+        low: 300
+        high: 44400
+      - tokenId: 'a2a6c892c38d508a659caf857dbe29da4343371e597efd42e40f9bc99099a516'
+        enabled: false
 tokensPath: 'tests/resources/tokens.test.json'
-thresholdsPath: 'tests/resources/threshold.test.json'
 balanceHandler:
   default:
     updateBatchInterval: 0

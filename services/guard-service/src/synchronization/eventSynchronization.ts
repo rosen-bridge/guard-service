@@ -36,7 +36,7 @@ const logger = DefaultLogger.getInstance().child(import.meta.url);
 
 class EventSynchronization extends Communicator {
   private static instance: EventSynchronization;
-  protected readonly protocolVersion = '1.0.0';
+  protected readonly protocolVersion = '2.0.0';
   protected static CHANNEL = 'event-synchronization';
   protected static dialer: RosenDialerNode;
   protected detection: GuardDetection;
@@ -494,7 +494,9 @@ class EventSynchronization extends Communicator {
     }
 
     // check chain-specific conditions
-    if (!chain.verifyTransactionExtraConditions(tx, SigningStatus.Signed)) {
+    if (
+      !(await chain.verifyTransactionExtraConditions(tx, SigningStatus.Signed))
+    ) {
       logger.warn(baseError + `extra conditions are not verified`);
       return false;
     }

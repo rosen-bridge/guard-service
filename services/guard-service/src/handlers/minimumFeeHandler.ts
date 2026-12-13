@@ -6,7 +6,7 @@ import {
   MinimumFeeNodeNetwork,
 } from '@rosen-bridge/minimum-fee';
 import { TokenMap } from '@rosen-bridge/tokens';
-import { EventTrigger } from '@rosen-chains/abstract-chain';
+import { EventTrigger, ImpossibleBehavior } from '@rosen-chains/abstract-chain';
 import { decodeRegister, ERGO_CHAIN } from '@rosen-chains/ergo';
 import { NODE_NETWORK } from '@rosen-chains/ergo-node-network';
 
@@ -98,6 +98,27 @@ class MinimumFeeHandler {
       event.sourceChainHeight,
       event.toChain,
     );
+  };
+
+  /**
+   * gets the bridge fee of a token on a chain from the last entry of its
+   * minimum fee configs
+   * @param tokenId token id on Ergo chain
+   * @param chain the chain to get the bridge fee on
+   */
+  static getLatestBridgeFee = (tokenId: string, chain: string): bigint => {
+    const fees = MinimumFeeHandler.getInstance()
+      .getMinimumFeeBoxObject(tokenId)
+      .getConfigs();
+    const lastFee = fees[fees.length - 1];
+    if (!lastFee)
+      throw Error(`No minimum fee config exists for token [${tokenId}]`);
+    const chainFee = lastFee.configs[chain];
+    if (!chainFee)
+      throw new ImpossibleBehavior(
+        `No minimum fee config exists for token [${tokenId}] on chain [${chain}]`,
+      );
+    return chainFee.bridgeFee;
   };
 
   /**
