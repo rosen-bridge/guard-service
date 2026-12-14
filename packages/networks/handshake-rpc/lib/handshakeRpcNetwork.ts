@@ -367,7 +367,7 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
         )}`,
       );
 
-      return coins;
+      return coins.filter((coin) => this.isAddressCoin(coin, address));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
       const baseError = `Failed to get address [${address}] coins from Handshake: `;
@@ -443,6 +443,17 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
   ): boolean => coin.height === MEMPOOL_COIN_HEIGHT || coin.height > height;
 
   /**
+   * checks if a coin belongs to an address, ignoring case
+   * @param coin the coin
+   * @param address the address
+   * @returns true if the coin belongs to the address
+   */
+  protected isAddressCoin = (
+    coin: Pick<HandshakeCoin, 'address'>,
+    address: string,
+  ): boolean => coin.address.toLowerCase() === address.toLowerCase();
+
+  /**
    * gets the coins of an address confirmed at a height and spent since then,
    * found by walking back from the address coins created after the height
    *
@@ -476,7 +487,7 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
 
         for (const input of tx.inputs) {
           const coin = input.coin;
-          if (!coin || coin.address !== address) continue;
+          if (!coin || !this.isAddressCoin(coin, address)) continue;
 
           if (this.isCreatedAfter(coin, height))
             parentTxIds.add(input.prevout.hash);

@@ -568,6 +568,56 @@ describe('HandshakeRpcNetwork', () => {
         tokens: [],
       });
     });
+
+    /**
+     * @target `HandshakeRpcNetwork.getAddressAssets` should not count coins of another address with the same hash
+     * @dependencies
+     * @scenario
+     * - mock axios to return the height, address coins including a version 1 address coin and the mempool transaction
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should exclude the version 1 address coin
+     */
+    it('should not count coins of another address with the same hash', async () => {
+      mockAxiosPost(testData.chainInfo);
+      mockAxiosGet(testData.addressCoinsWithOtherVersion);
+      mockAxiosGet(testData.partialMempoolPaymentTx);
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getAddressAssets(testData.lockAddress);
+
+      expect(result).toEqual({
+        nativeToken: testData.addressBalance,
+        tokens: [],
+      });
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getAddressAssets` should accept the address in uppercase
+     * @dependencies
+     * @scenario
+     * - mock axios to return the height, address coins and the mempool transaction
+     * - run test with the address in uppercase
+     * - check returned value
+     * @expected
+     * - it should be the same balance as for the lowercase address
+     */
+    it('should accept the address in uppercase', async () => {
+      mockAxiosPost(testData.chainInfo);
+      mockAxiosGet(testData.addressCoins);
+      mockAxiosGet(testData.partialMempoolPaymentTx);
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getAddressAssets(
+        testData.lockAddress.toUpperCase(),
+      );
+
+      expect(result).toEqual({
+        nativeToken: testData.addressBalance,
+        tokens: [],
+      });
+    });
   });
 
   describe('getAddressBoxes', () => {
@@ -608,6 +658,72 @@ describe('HandshakeRpcNetwork', () => {
       const result = await network.getAddressBoxes(testData.lockAddress, 1, 1);
 
       expect(result).toEqual([testData.addressUtxos[1]]);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getAddressBoxes` should exclude coins of another address with the same hash
+     * @dependencies
+     * @scenario
+     * - mock axios to return address coins including a version 1 address coin
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should exclude the version 1 address coin
+     */
+    it('should exclude coins of another address with the same hash', async () => {
+      mockAxiosGet(testData.addressCoinsWithOtherVersion);
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getAddressBoxes(testData.lockAddress, 0, 10);
+
+      expect(result).toEqual(testData.addressUtxos);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getAddressBoxes` should accept the address in uppercase
+     * @dependencies
+     * @scenario
+     * - mock axios to return address coins
+     * - run test with the address in uppercase
+     * - check returned value
+     * @expected
+     * - it should be the confirmed coin outputs of the address
+     */
+    it('should accept the address in uppercase', async () => {
+      mockAxiosGet(testData.addressCoins);
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getAddressBoxes(
+        testData.lockAddress.toUpperCase(),
+        0,
+        10,
+      );
+
+      expect(result).toEqual(testData.addressUtxos);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getAddressBoxes` should accept coins with the address in uppercase
+     * @dependencies
+     * @scenario
+     * - mock axios to return address coins with the address in uppercase
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should be the confirmed coin outputs of the address
+     */
+    it('should accept coins with the address in uppercase', async () => {
+      mockAxiosGet(
+        testData.addressCoins.map((coin) => ({
+          ...coin,
+          address: coin.address.toUpperCase(),
+        })),
+      );
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getAddressBoxes(testData.lockAddress, 0, 10);
+
+      expect(result).toEqual(testData.addressUtxos);
     });
   });
 });
