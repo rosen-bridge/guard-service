@@ -743,7 +743,16 @@ class FiroChain extends AbstractUtxoChain<FiroTx, FiroUtxo> {
       }
       let utxo = witnessUtxo;
       if (nonWitnessUtxo) {
-        const parent = Transaction.fromBuffer(nonWitnessUtxo);
+        let parent: Transaction;
+        try {
+          parent = Transaction.fromBuffer(nonWitnessUtxo);
+        } catch (e) {
+          this.logger.warn(
+            baseError +
+              `nonWitnessUtxo of input at index [${i}] is not parsable: ${e}`,
+          );
+          return false;
+        }
         if (parent.getId() !== txId) {
           this.logger.warn(
             baseError +
@@ -752,9 +761,16 @@ class FiroChain extends AbstractUtxoChain<FiroTx, FiroUtxo> {
           return false;
         }
         utxo = parent.outs[input.index];
+        if (utxo === undefined) {
+          this.logger.warn(
+            baseError +
+              `nonWitnessUtxo of input at index [${i}] has no output at index [${input.index}]`,
+          );
+          return false;
+        }
       }
       if (
-        utxo === undefined ||
+        utxo === undefined || // unreachable, only narrows the type
         utxo.script.toString('hex') !== this.lockScript
       ) {
         this.logger.warn(

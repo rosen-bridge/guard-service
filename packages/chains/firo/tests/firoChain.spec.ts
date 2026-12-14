@@ -532,6 +532,56 @@ describe('FiroChain', () => {
     });
 
     /**
+     * @target FiroChain.verifyPaymentTransaction should return false
+     * when nonWitnessUtxo is not parsable
+     * @dependencies
+     * @scenario
+     * - mock a FiroTransaction with an unparsable nonWitnessUtxo
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should return false
+     */
+    it('should return false when nonWitnessUtxo is not parsable', async () => {
+      // mock a FiroTransaction with an unparsable nonWitnessUtxo
+      const paymentTx = FiroTransaction.fromJson(
+        testData.transactionUnparsableNonWitnessUtxoPaymentTransaction,
+      );
+
+      // run test
+      const firoChain = await testUtils.generateChainObject(network);
+      const result = await firoChain.verifyPaymentTransaction(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(false);
+    });
+
+    /**
+     * @target FiroChain.verifyPaymentTransaction should return false
+     * when parent transaction has no output at the input index
+     * @dependencies
+     * @scenario
+     * - mock a FiroTransaction whose input references a missing parent output
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should return false
+     */
+    it('should return false when parent transaction has no output at the input index', async () => {
+      // mock a FiroTransaction whose input references a missing parent output
+      const paymentTx = FiroTransaction.fromJson(
+        testData.transactionMissingParentOutputPaymentTransaction,
+      );
+
+      // run test
+      const firoChain = await testUtils.generateChainObject(network);
+      const result = await firoChain.verifyPaymentTransaction(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(false);
+    });
+
+    /**
      * @target FiroChain.verifyPaymentTransaction should return true
      * when inputs with witnessUtxo are consistent with the network
      * @dependencies
