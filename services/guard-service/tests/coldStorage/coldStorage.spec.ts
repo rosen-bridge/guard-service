@@ -2,7 +2,6 @@ import { shuffle } from 'lodash-es';
 
 import { AssetBalance, TransactionType } from '@rosen-chains/abstract-chain';
 import { CARDANO_CHAIN } from '@rosen-chains/cardano';
-import { DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERGO_CHAIN } from '@rosen-chains/ergo';
 import { ETHEREUM_CHAIN } from '@rosen-chains/ethereum';
 import { EvmChain } from '@rosen-chains/evm';
@@ -102,7 +101,7 @@ describe('ColdStorage', () => {
      */
     it(`should do nothing when no maxNativeTransfer is set for the chain`, async () => {
       // mock ChainHandler `getChain`
-      const chain = DOGE_CHAIN;
+      const chain = 'chain';
       ChainHandlerMock.mockChainName(chain);
       // mock `getLockAddressAssets`
       ChainHandlerMock.mockChainFunction(
