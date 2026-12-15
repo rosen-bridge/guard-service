@@ -188,6 +188,7 @@ coldStorage:
   maxNativeTransfer:
     ergo: 1000000000
     cardano: 10000000
+    ethereum: 0
   thresholds:
     default:
       low: 10

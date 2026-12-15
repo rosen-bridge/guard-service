@@ -287,12 +287,12 @@ coldStorage:
   maxNativeTransfer: # max amount of the chain's native token (in its smallest unit) that can be transferred along with tokens; chains without a value are skipped
     ergo: 1000000000
     cardano: 10000000
-    bitcoin: 0 # no tokens on this chain
-    ethereum: 0 # EVM token transfers carry no native token
-    binance: 0 # EVM token transfers carry no native token
-    doge: 0 # no tokens on this chain
-    firo: 0 # no tokens on this chain
-    handshake: 0 # no tokens on this chain
+    # bitcoin: 0 # no tokens on this chain
+    # ethereum: 0 # EVM token transfers carry no native token
+    # binance: 0 # EVM token transfers carry no native token
+    # doge: 0 # no tokens on this chain
+    # firo: 0 # no tokens on this chain
+    # handshake: 0 # no tokens on this chain
     # bitcoin-runes is deliberately disabled, since its cold storage txs can not be verified yet
   thresholds:
     default: # unit: multiples of the token's minimum bridge fee
