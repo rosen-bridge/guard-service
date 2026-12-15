@@ -1,4 +1,4 @@
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { FailedError, ImpossibleBehavior } from '@rosen-chains/abstract-chain';
 
 import { BitcoinRunesRpcNetwork } from '../lib/bitcoinRunesRpcNetwork';
 import {
@@ -395,6 +395,166 @@ describe('BitcoinRunesRpcNetwork', () => {
           testData.lockTxBlockHash,
         );
       }).rejects.toThrow(FailedError);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should ignore a burn row
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event
+     * - run test
+     * - check returned value
+     * @expected
+     * - every output should have no runes
+     */
+    it('should ignore a burn row', async () => {
+      mockAxiosPost(ClientType.RPC, testData.burnTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(ClientType.UNISAT, testData.burnTxRunesEventResponse);
+
+      const result = await network.getTransaction(
+        testData.burnTxId,
+        testData.burnTxBlockHash,
+      );
+
+      result.outputs.forEach((output) => expect(output.runes).toEqual([]));
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should ignore a mint row
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event
+     * - run test
+     * - check returned value
+     * @expected
+     * - every output should have no runes
+     */
+    it('should ignore a mint row', async () => {
+      mockAxiosPost(ClientType.RPC, testData.mintTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(ClientType.UNISAT, testData.mintTxRunesEventResponse);
+
+      const result = await network.getTransaction(
+        testData.mintTxId,
+        testData.mintTxBlockHash,
+      );
+
+      result.outputs.forEach((output) => expect(output.runes).toEqual([]));
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should throw error when a receive row address differs from the address of the output it names
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw ImpossibleBehavior
+     */
+    it('should throw error when a receive row address differs from the output address', async () => {
+      mockAxiosPost(ClientType.RPC, testData.lockTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(
+        ClientType.UNISAT,
+        testData.lockTxMismatchedAddressRunesEventResponse,
+      );
+
+      await expect(async () => {
+        await network.getTransaction(
+          testData.lockTxId,
+          testData.lockTxBlockHash,
+        );
+      }).rejects.toThrow(ImpossibleBehavior);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should throw error when a receive row names an output index beyond the tx outputs
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw ImpossibleBehavior
+     */
+    it('should throw error when a receive row names an output beyond tx outputs', async () => {
+      mockAxiosPost(ClientType.RPC, testData.lockTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(
+        ClientType.UNISAT,
+        testData.lockTxMissingOutputRunesEventResponse,
+      );
+
+      await expect(async () => {
+        await network.getTransaction(
+          testData.lockTxId,
+          testData.lockTxBlockHash,
+        );
+      }).rejects.toThrow(ImpossibleBehavior);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should throw error when a receive row names the OP_RETURN output
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw ImpossibleBehavior
+     */
+    it('should throw error when a receive row names the OP_RETURN output', async () => {
+      mockAxiosPost(ClientType.RPC, testData.lockTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(
+        ClientType.UNISAT,
+        testData.lockTxOpReturnOutputRunesEventResponse,
+      );
+
+      await expect(async () => {
+        await network.getTransaction(
+          testData.lockTxId,
+          testData.lockTxBlockHash,
+        );
+      }).rejects.toThrow(ImpossibleBehavior);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTransaction` should credit a receive row when the output has no node address
+     * @dependencies
+     * @scenario
+     * - mock RPC axios to return 'getrawtransaction' response with a multisig output (no address)
+     * - mock RPC axios to return 'getblock' response
+     * - mock Unisat axios to return Runes event with a receive row naming the multisig output
+     * - run test
+     * - check returned value
+     * @expected
+     * - the multisig output should have the runes of the receive row
+     * - other outputs should have no runes
+     */
+    it('should credit a receive row when the output has no node address', async () => {
+      mockAxiosPost(ClientType.RPC, testData.multisigTxRawTransactionResponse);
+      mockAxiosPost(ClientType.RPC, testData.blockResponse);
+      mockAxiosGet(ClientType.UNISAT, testData.multisigTxRunesEventResponse);
+
+      const result = await network.getTransaction(
+        testData.multisigTxId,
+        testData.lockTxBlockHash,
+      );
+
+      expect(result.outputs[0].runes).toEqual([]);
+      expect(result.outputs[1].runes).toEqual([
+        { runeId: '880887:3052', quantity: 500n },
+      ]);
     });
   });
 

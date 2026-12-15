@@ -1,5 +1,17 @@
 # @rosen-chains/bitcoin-runes
 
+## 6.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/bitcoin@12.0.0
+
 ## 5.1.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @rosen-chains/doge-esplora
 
+## 2.0.7
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/doge@6.0.0
+
 ## 2.0.6
 
 ### Patch Changes

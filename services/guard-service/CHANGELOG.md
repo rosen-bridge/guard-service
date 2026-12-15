@@ -1,5 +1,52 @@
 # guard-service
 
+## 13.0.0
+
+### Major Changes
+
+- Fix approvals from guards with a different minor/patch protocol version being ignored when verifying tx-agreement approval signatures
+- Derive cold storage thresholds from the minimum bridge fee using the new `coldStorage.thresholds` and `coldStorage.maxNativeTransfer` configs instead of the thresholds file
+
+### Minor Changes
+
+- Add `activeNonceLengthLimit` config for Ethereum and Binance
+
+### Patch Changes
+
+- Limit assets transferred per cold storage run on EVM chains to half of `activeNonceLengthLimit`
+- Fix rejection of cold storage token transactions on EVM chains when the native token is also more than its high threshold
+- Randomizes the selection order of assets transferred to cold storage.
+- Update dependencies
+- Fix Docker Build No such file or directory problems
+- Update dependencies
+  - @rosen-bridge/communication@4.0.0
+  - @rosen-bridge/detection@4.0.0
+  - @rosen-bridge/ergo-multi-sig@5.0.0
+  - @rosen-bridge/tss@7.0.0
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/binance@4.0.4
+  - @rosen-chains/bitcoin@12.0.0
+  - @rosen-chains/bitcoin-esplora@5.0.7
+  - @rosen-chains/bitcoin-runes@6.0.0
+  - @rosen-chains/bitcoin-runes-rpc@2.0.9
+  - @rosen-chains/cardano@18.0.0
+  - @rosen-chains/cardano-blockfrost-network@10.0.6
+  - @rosen-chains/cardano-koios-network@13.0.6
+  - @rosen-chains/doge@6.0.0
+  - @rosen-chains/doge-blockcypher@1.0.7
+  - @rosen-chains/doge-esplora@2.0.7
+  - @rosen-chains/doge-rpc@1.0.7
+  - @rosen-chains/ergo@16.0.0
+  - @rosen-chains/ergo-explorer-network@10.0.7
+  - @rosen-chains/ergo-node-network@10.0.7
+  - @rosen-chains/evm-rpc@4.0.8
+  - @rosen-chains/ethereum@4.0.4
+  - @rosen-chains/evm@11.0.0
+  - @rosen-chains/firo@2.0.0
+  - @rosen-chains/firo-electrumx@0.1.4
+  - @rosen-chains/handshake@2.0.0
+  - @rosen-chains/handshake-rpc@0.1.1
+
 ## 12.0.1
 
 ### Patch Changes

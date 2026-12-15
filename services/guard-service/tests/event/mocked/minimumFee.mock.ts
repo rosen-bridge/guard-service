@@ -11,4 +11,17 @@ const mockGetEventFeeConfig = (result: ChainMinimumFee) => {
   functionSpy.mockResolvedValue(result);
 };
 
-export { mockGetEventFeeConfig };
+/**
+ * mocks MinimumFeeHandler.getLatestBridgeFee
+ * @param result bridge fee or a function that returns it
+ */
+const mockGetLatestBridgeFee = (
+  result: bigint | ((tokenId: string, chain: string) => bigint),
+) => {
+  const functionSpy = vi.spyOn(MinimumFeeHandler, 'getLatestBridgeFee');
+  functionSpy.mockImplementation(
+    typeof result === 'function' ? result : () => result,
+  );
+};
+
+export { mockGetEventFeeConfig, mockGetLatestBridgeFee };

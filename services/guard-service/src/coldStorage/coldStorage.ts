@@ -1,4 +1,5 @@
 import { Buffer } from 'buffer';
+import { shuffle } from 'lodash-es';
 
 import { DefaultLogger } from '@rosen-bridge/abstract-logger';
 import {
@@ -9,6 +10,7 @@ import {
   TransactionType,
 } from '@rosen-chains/abstract-chain';
 import { ERGO_CHAIN, ErgoChain } from '@rosen-chains/ergo';
+import { EvmChain, EvmConfigs } from '@rosen-chains/evm';
 
 import TxAgreement from '../agreement/txAgreement';
 import Configs from '../configs/configs';
@@ -22,14 +24,34 @@ import * as TransactionSerializer from '../transaction/transactionSerializer';
 import { SUPPORTED_CHAINS } from '../utils/constants';
 import GuardTurn from '../utils/guardTurn';
 import Utils from '../utils/utils';
+import { getThreshold } from './utils';
 
 const logger = DefaultLogger.getInstance().child(import.meta.url);
 
 class ColdStorage {
+  private static isOverrideTokensChecked = false;
+
   /**
    * runs cold storage process for all chains
    */
   static processLockAddressAssets = async (): Promise<void> => {
+    // on the first run, check that overridden tokens are native in token map
+    if (!this.isOverrideTokensChecked) {
+      const tokenMap = TokenHandler.getInstance().getTokenMap();
+      const { overrides, disabledTokens } = Configs.coldStorageThresholds;
+      [...Object.keys(overrides), ...disabledTokens].forEach((tokenId) => {
+        const isNative = Object.values(
+          tokenMap.getTokenSet(tokenId) ?? {},
+        ).some(
+          (token) => token.tokenId === tokenId && token.residency === 'native',
+        );
+        if (!isNative)
+          logger.error(
+            `Cold storage threshold override token [${tokenId}] is not found in token map with native residency`,
+          );
+      });
+      this.isOverrideTokensChecked = true;
+    }
     await Promise.all(
       SUPPORTED_CHAINS.map((chain) => this.chainColdStorageProcess(chain)),
     );
@@ -60,17 +82,12 @@ class ColdStorage {
         return;
       }
 
-      const thresholdsConfig = Configs.thresholds()[chainName];
-      if (
-        !thresholdsConfig ||
-        Object.keys(thresholdsConfig.tokens).length === 0
-      ) {
+      if (Configs.coldStorageMaxNativeTransfer[chainName] === undefined) {
         logger.info(
-          `Abort cold storage process on chain [${chainName}] since no thresholds is set for it`,
+          `Abort cold storage process on chain [${chainName}] since no maxNativeTransfer is set for it`,
         );
         return;
       }
-      const thresholds = thresholdsConfig.tokens;
 
       const chain = ChainHandler.getInstance().getChain(chainName);
       const lockedAssets = await chain.getLockAddressAssets();
@@ -79,21 +96,53 @@ class ColdStorage {
       const transferringTokens: TokenInfo[] = [];
       const forbiddenTokens =
         await DatabaseHandler.getWaitingEventsRequiredTokens();
-      Object.keys(thresholds).forEach((tokenId) => {
+      const chainTokens = shuffle(
+        TokenHandler.getInstance()
+          .getTokenMap()
+          .getConfig()
+          .filter((tokenSet) => tokenSet[chainName] !== undefined)
+          .map((tokenSet) => tokenSet[chainName]),
+      );
+
+      // on EVM chains, each asset needs its own nonce, so limit the number of
+      // assets per run to avoid exceeding `activeNonceLengthLimit`
+      const maxAssets =
+        chain instanceof EvmChain
+          ? Math.max(
+              1,
+              Math.floor(
+                (chain.getChainConfigs() as EvmConfigs).activeNonceLengthLimit /
+                  2,
+              ),
+            )
+          : undefined;
+      let selectedAssetsCount = 0;
+      const skippedAssets: string[] = [];
+      chainTokens.forEach((chainToken) => {
+        const tokenId = chainToken.tokenId;
         if (forbiddenTokens.includes(tokenId)) {
           logger.debug(
             `Skipped token [${tokenId}] in cold storage tx: token is required in some waiting events`,
           );
           return;
         }
-        const isNativeToken =
-          TokenHandler.getInstance().getTokenMap().search(chainName, {
-            tokenId,
-          })[0][chainName].type === 'native';
+        const threshold = getThreshold(chainName, tokenId);
+        if (threshold === undefined) {
+          logger.debug(
+            `Skipped token [${tokenId}] in cold storage tx: token is disabled`,
+          );
+          return;
+        }
+        const isNativeToken = chainToken.type === 'native';
         if (isNativeToken) {
-          if (lockedAssets.nativeToken > thresholds[tokenId].high)
-            transferringNativeToken =
-              lockedAssets.nativeToken - thresholds[tokenId].low;
+          if (lockedAssets.nativeToken > threshold.high) {
+            if (maxAssets !== undefined && selectedAssetsCount >= maxAssets) {
+              skippedAssets.push(tokenId);
+              return;
+            }
+            selectedAssetsCount++;
+            transferringNativeToken = lockedAssets.nativeToken - threshold.low;
+          }
         } else {
           const tokenBalance = lockedAssets.tokens.find(
             (token) => token.id === tokenId,
@@ -103,14 +152,24 @@ class ColdStorage {
               `Expected token [${tokenId}] exist in lock address but found none`,
             );
           else {
-            if (tokenBalance.value > thresholds[tokenId].high)
+            if (tokenBalance.value > threshold.high) {
+              if (maxAssets !== undefined && selectedAssetsCount >= maxAssets) {
+                skippedAssets.push(tokenId);
+                return;
+              }
+              selectedAssetsCount++;
               transferringTokens.push({
                 id: tokenId,
-                value: tokenBalance.value - thresholds[tokenId].low,
+                value: tokenBalance.value - threshold.low,
               });
+            }
           }
         }
       });
+      if (skippedAssets.length > 0)
+        logger.debug(
+          `Skipped assets [${skippedAssets.join(', ')}] in cold storage tx of chain [${chainName}]: at most [${maxAssets}] assets can be transferred per run`,
+        );
 
       // generate cold storage transaction if any asset should be transferred
       if (

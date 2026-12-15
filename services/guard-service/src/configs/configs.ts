@@ -1,13 +1,15 @@
 import config from 'config';
-import fs from 'fs';
 import { cloneDeep } from 'lodash-es';
 
 import { ECDSA } from '@rosen-bridge/encryption';
-import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TransportOptions } from '@rosen-bridge/winston-logger';
 
-import { ThresholdConfig } from '../coldStorage/types';
-import { TokenHandler } from '../handlers/tokenHandler';
+import {
+  ColdStorageMultipliersConfig,
+  ColdStorageThresholdOverrideConfig,
+  ColdStorageThresholds,
+  Threshold,
+} from '../coldStorage/types';
 import { BalanceHandlerConfig } from '../types/config';
 import { ConfigError } from '../utils/errors';
 import Utils from '../utils/utils';
@@ -52,6 +54,40 @@ const getOptionalConfig = <T>(key: string, defaultValue: T) => {
     return config.get<T>(key);
   }
   return defaultValue;
+};
+
+/**
+ * parses a positive integer from config value
+ * @param path config path (used in error message)
+ * @param value
+ */
+const parsePositiveBigInt = (
+  path: string,
+  value: number | undefined,
+): bigint => {
+  let parsed: bigint;
+  try {
+    parsed = BigInt(String(value));
+  } catch {
+    throw new ConfigError(path, value);
+  }
+  if (parsed <= 0n) throw new ConfigError(path, value);
+  return parsed;
+};
+
+/**
+ * parses and validates `low` and `high` cold storage multipliers (0 < low < high)
+ * @param path config path (used in error message)
+ * @param value
+ */
+const parseColdStorageMultipliers = (
+  path: string,
+  value: Partial<ColdStorageMultipliersConfig>,
+): Threshold => {
+  const low = parsePositiveBigInt(`${path}.low`, value.low);
+  const high = parsePositiveBigInt(`${path}.high`, value.high);
+  if (low >= high) throw new ConfigError(path, value);
+  return { low, high };
 };
 
 class Configs {
@@ -186,37 +222,51 @@ class Configs {
 
   static tokensPath = config.get<string>('tokensPath');
 
-  static thresholds = (): ThresholdConfig => {
-    const thresholdsPath = config.get<string>('thresholdsPath');
-    const tokenMap = TokenHandler.getInstance().getTokenMap();
-    let thresholds: ThresholdConfig;
-    if (!fs.existsSync(thresholdsPath)) {
-      throw new Error(
-        `Asset thresholds config file with path ${thresholdsPath} doesn't exist`,
-      );
-    } else {
-      const configJson: string = fs.readFileSync(thresholdsPath, 'utf8');
-      thresholds = JsonBigInt.parse(configJson);
-    }
-    // wrap values
-    for (const chain of Object.keys(thresholds)) {
-      const tokenIds = Object.keys(thresholds[chain].tokens);
-      tokenIds.forEach((tokenId) => {
-        thresholds[chain].tokens[tokenId].high = tokenMap.wrapAmount(
-          tokenId,
-          thresholds[chain].tokens[tokenId].high,
-          chain,
-        ).amount;
-        thresholds[chain].tokens[tokenId].low = tokenMap.wrapAmount(
-          tokenId,
-          thresholds[chain].tokens[tokenId].low,
-          chain,
-        ).amount;
-      });
-    }
+  // cold storage configs
+  static coldStorageMaxNativeTransfer: Record<string, bigint> =
+    Object.fromEntries(
+      Object.entries(
+        getOptionalConfig<Record<string, number | string>>(
+          'coldStorage.maxNativeTransfer',
+          {},
+        ),
+      ).map(([chain, value]) => {
+        const path = `coldStorage.maxNativeTransfer.${chain}`;
+        try {
+          return [chain, BigInt(String(value))];
+        } catch {
+          throw new ConfigError(path, value);
+        }
+      }),
+    );
 
-    return thresholds;
-  };
+  static coldStorageThresholds: ColdStorageThresholds = (() => {
+    const defaultMultipliers = config.get<ColdStorageMultipliersConfig>(
+      'coldStorage.thresholds.default',
+    );
+    const overrides = getOptionalConfig<ColdStorageThresholdOverrideConfig[]>(
+      'coldStorage.thresholds.overrides',
+      [],
+    );
+    const result: ColdStorageThresholds = {
+      default: parseColdStorageMultipliers(
+        'coldStorage.thresholds.default',
+        defaultMultipliers,
+      ),
+      overrides: {},
+      disabledTokens: [],
+    };
+    overrides.forEach((override, index) => {
+      if (override.enabled === false)
+        result.disabledTokens.push(override.tokenId);
+      else
+        result.overrides[override.tokenId] = parseColdStorageMultipliers(
+          `coldStorage.thresholds.overrides.${index}`,
+          override,
+        );
+    });
+    return result;
+  })();
 
   // timeout configs
   static eventTimeout = getConfigIntKeyOrDefault('eventTimeout', 24 * 60 * 60); // seconds
@@ -248,8 +298,6 @@ class Configs {
     'intervals.minimumFeeUpdateInterval',
     300,
   ); // seconds
-
-  static multiSigFirstSignDelay = 3; // seconds
 
   // logs configs
   static logs;
@@ -466,6 +514,9 @@ class Configs {
     'ergoMultiSig.signTimeout',
     10 * 60,
   ); // seconds
+  static multiSigTurnStartDelay = config.has('ergoMultiSig.turnStartDelay')
+    ? config.get<number>('ergoMultiSig.turnStartDelay')
+    : undefined; // seconds
 
   // balance handler configs
   static balanceHandler;

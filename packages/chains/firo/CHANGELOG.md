@@ -1,5 +1,18 @@
 # @rosen-chains/firo
 
+## 2.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
+### Patch Changes
+
+- Fix transaction generation for UTXOs created by Firo special transactions
+- Verify each input's value and lock script against its `nonWitnessUtxo`, or its `witnessUtxo` and the network
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+
 ## 1.0.1
 
 ### Patch Changes

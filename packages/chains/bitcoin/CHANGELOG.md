@@ -1,5 +1,16 @@
 # @rosen-chains/bitcoin
 
+## 12.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+
 ## 11.1.0
 
 ### Minor Changes

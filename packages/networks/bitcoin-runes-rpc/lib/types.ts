@@ -64,7 +64,7 @@ export interface BitcoinRpcScriptPubKey {
   asm: string;
   desc: string;
   hex: string;
-  address: string;
+  address?: string;
   type: string;
 }
 

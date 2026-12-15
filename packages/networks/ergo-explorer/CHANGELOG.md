@@ -1,5 +1,13 @@
 # @rosen-chains/ergo-explorer-network
 
+## 10.0.7
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/ergo@16.0.0
+
 ## 10.0.6
 
 ### Patch Changes

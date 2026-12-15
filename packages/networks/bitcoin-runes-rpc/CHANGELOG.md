@@ -1,5 +1,15 @@
 # @rosen-chains/bitcoin-runes-rpc
 
+## 2.0.9
+
+### Patch Changes
+
+- Credit only Unisat `receive` rows in `getTransaction`
+- Verify the address of each credited Unisat runes row in `getTransaction` against the address of the output it names
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/bitcoin-runes@6.0.0
+
 ## 2.0.8
 
 ### Patch Changes
