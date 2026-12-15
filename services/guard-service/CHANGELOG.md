@@ -47,6 +47,12 @@
   - @rosen-chains/handshake@2.0.0
   - @rosen-chains/handshake-rpc@0.1.1
 
+## 12.0.1
+
+### Patch Changes
+
+- Patch the `@rosen-bridge/rosen-extractor` to fix Handshake lock address detection
+
 ## 12.0.0
 
 ### Major Changes
