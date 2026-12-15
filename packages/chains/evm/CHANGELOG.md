@@ -1,5 +1,18 @@
 # @rosen-chains/evm
 
+## 11.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+- Add `activeNonceLengthLimit` config to bound the nonce of generated and verified transactions, throwing `MaxActiveNonceExceededError` when generation exceeds it
+
+### Patch Changes
+
+- Verify transaction `chainId` against the chain's `CHAIN_ID` in `EvmChain.verifyTransactionExtraConditions`
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+
 ## 10.0.3
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @rosen-chains/handshake-rpc
 
+## 0.1.1
+
+### Patch Changes
+
+- Ignore coins of other addresses in `getAddressCoins`
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/handshake@2.0.0
+
 ## 0.1.0
 
 ### Patch Changes

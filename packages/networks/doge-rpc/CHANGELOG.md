@@ -1,5 +1,13 @@
 # @rosen-chains/doge-rpc
 
+## 1.0.7
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/doge@6.0.0
+
 ## 1.0.6
 
 ### Patch Changes
