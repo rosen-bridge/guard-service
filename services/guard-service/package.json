@@ -43,7 +43,7 @@
     "@rosen-bridge/dialer": "^0.3.0",
     "@rosen-bridge/discord-notification": "^1.0.0",
     "@rosen-bridge/encryption": "^1.0.1",
-    "@rosen-bridge/ergo-multi-sig": "^4.0.0",
+    "@rosen-bridge/ergo-multi-sig": "^5.0.0",
     "@rosen-bridge/ergo-scanner": "^2.0.2",
     "@rosen-bridge/event-progress-check": "^2.0.0",
     "@rosen-bridge/evm-address-tx-extractor": "^4.0.1",
