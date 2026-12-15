@@ -1,5 +1,11 @@
 # @rosen-chains/abstract-chain
 
+## 18.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
 ## 17.0.1
 
 ### Patch Changes

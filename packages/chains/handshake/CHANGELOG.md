@@ -1,5 +1,16 @@
 # @rosen-chains/handshake
 
+## 2.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+
 ## 1.0.1
 
 ### Patch Changes

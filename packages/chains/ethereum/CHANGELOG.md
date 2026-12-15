@@ -1,5 +1,12 @@
 # @rosen-chains/ethereum
 
+## 4.0.4
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/evm@11.0.0
+
 ## 4.0.3
 
 ### Patch Changes

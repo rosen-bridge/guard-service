@@ -1,5 +1,13 @@
 # @rosen-chains/firo-electrumx
 
+## 0.1.4
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/firo@2.0.0
+
 ## 0.1.3
 
 ### Patch Changes

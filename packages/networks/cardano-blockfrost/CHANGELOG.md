@@ -1,5 +1,13 @@
 # @rosen-chains/cardano-blockfrost-network
 
+## 10.0.6
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/cardano@18.0.0
+
 ## 10.0.5
 
 ### Patch Changes

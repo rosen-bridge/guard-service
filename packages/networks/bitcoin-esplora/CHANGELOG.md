@@ -1,5 +1,13 @@
 # @rosen-chains/bitcoin-esplora
 
+## 5.0.7
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+  - @rosen-chains/bitcoin@12.0.0
+
 ## 5.0.6
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @rosen-chains/doge
 
+## 6.0.0
+
+### Major Changes
+
+- Make `verifyTransactionExtraConditions` async
+
+### Patch Changes
+
+- Verify declared input values and lock script against the embedded `nonWitnessUtxo` parent in `verifyPaymentTransaction`
+- Update dependencies
+  - @rosen-chains/abstract-chain@18.0.0
+
 ## 5.0.1
 
 ### Patch Changes
