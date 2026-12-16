@@ -97,9 +97,36 @@ class DogeRpcNetwork extends PartialDogeNetwork {
    * @returns satoshis as a bigint
    */
   protected convertToSatoshis = (value: number): bigint => {
-    const parts = value.toString().split('.');
-    const part1 = ((parts[1] ?? '') + '0'.repeat(8)).substring(0, 8);
-    return BigInt((parts[0] === '0' ? '' : parts[0]) + part1);
+    const str = value.toString();
+    const isNegative = str.startsWith('-');
+    const unsigned = isNegative ? str.slice(1) : str;
+    let integerPart: string;
+    let fractionalPart: string;
+    const expIndex = unsigned.search(/[eE]/);
+    if (expIndex !== -1) {
+      const mantissa = unsigned.slice(0, expIndex);
+      const exponent = Number(unsigned.slice(expIndex + 1));
+      const [mInt, mFrac = ''] = mantissa.split('.');
+      const digits = mInt + mFrac;
+      const decimalPos = mInt.length + exponent;
+      if (decimalPos <= 0) {
+        integerPart = '0';
+        fractionalPart = '0'.repeat(-decimalPos) + digits;
+      } else if (decimalPos >= digits.length) {
+        integerPart = digits + '0'.repeat(decimalPos - digits.length);
+        fractionalPart = '';
+      } else {
+        integerPart = digits.slice(0, decimalPos);
+        fractionalPart = digits.slice(decimalPos);
+      }
+    } else {
+      [integerPart, fractionalPart = ''] = unsigned.split('.');
+    }
+    const paddedFraction = (fractionalPart + '0'.repeat(8)).substring(0, 8);
+    const result = BigInt(
+      (integerPart === '0' ? '' : integerPart) + paddedFraction,
+    );
+    return isNegative && result !== 0n ? -result : result;
   };
 
   /**

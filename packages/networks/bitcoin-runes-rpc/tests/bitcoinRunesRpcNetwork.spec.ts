@@ -10,6 +10,11 @@ import {
 } from './mocked/rateLimitedAxios.mock';
 import * as testData from './testData';
 
+class TestBitcoinRunesRpcNetwork extends BitcoinRunesRpcNetwork {
+  callConvertToSatoshis = (value: number): bigint =>
+    this.convertToSatoshis(value);
+}
+
 describe('BitcoinRunesRpcNetwork', () => {
   let network: BitcoinRunesRpcNetwork;
 
@@ -100,6 +105,44 @@ describe('BitcoinRunesRpcNetwork', () => {
       const result = await network.getTxConfirmation(testData.txId);
 
       expect(result).toEqual(-1);
+    });
+  });
+
+  describe('convertToSatoshis', () => {
+    /**
+     * @target `BitcoinRunesRpcNetwork.convertToSatoshis` should convert scientific-notation,
+     * large, negative, and excess-precision decimals by truncation
+     * @dependencies
+     * - TestBitcoinRunesRpcNetwork
+     * @scenario
+     * - instantiate TestBitcoinRunesRpcNetwork exposing protected convertToSatoshis
+     * - call convertToSatoshis with scientific-notation values, zero, negative values,
+     *   large decimals, and excess-precision decimals
+     * @expected
+     * - it should return exact truncated satoshi amounts as bigint without rounding drift
+     */
+    it('should convert scientific-notation, large, negative, and excess-precision decimals by truncation', () => {
+      const testNetwork = new TestBitcoinRunesRpcNetwork(
+        { url: 'rpc-url' },
+        { url: 'unisat-url' },
+      );
+
+      expect(testNetwork.callConvertToSatoshis(0)).toEqual(0n);
+      expect(testNetwork.callConvertToSatoshis(-0)).toEqual(0n);
+      expect(testNetwork.callConvertToSatoshis(1e-8)).toEqual(1n);
+      expect(testNetwork.callConvertToSatoshis(1e-7)).toEqual(10n);
+      expect(testNetwork.callConvertToSatoshis(5.4e-7)).toEqual(54n);
+      expect(testNetwork.callConvertToSatoshis(1.23456789e-7)).toEqual(12n);
+      expect(testNetwork.callConvertToSatoshis(5.46e-6)).toEqual(546n);
+      expect(testNetwork.callConvertToSatoshis(0.0001)).toEqual(10000n);
+      expect(testNetwork.callConvertToSatoshis(1.000000009)).toEqual(
+        100000000n,
+      );
+      expect(testNetwork.callConvertToSatoshis(100000000.1)).toEqual(
+        10000000010000000n,
+      );
+      expect(testNetwork.callConvertToSatoshis(-1.23)).toEqual(-123000000n);
+      expect(testNetwork.callConvertToSatoshis(-1e-8)).toEqual(-1n);
     });
   });
 
