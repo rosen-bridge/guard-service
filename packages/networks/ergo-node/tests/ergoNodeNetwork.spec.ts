@@ -440,6 +440,90 @@ describe('ErgoNodeNetwork', () => {
     });
 
     /**
+     * @target `ErgoNodeNetwork.getBoxesByTokenId` should enforce limit when offset is zero
+     * @dependencies
+     * - ergoNodeClient.getBoxesByAddressUnspent
+     * - testAddressBoxes
+     * - testAddressBoxesBytes
+     * @scenario
+     * - mock `getBoxesByAddressUnspent` of ergo node client
+     * - request offset=0, limit=1 for a token present in two matching boxes
+     * @expected
+     * - returned box bytes should equal slice(0, 1) of matching boxes
+     */
+    it('should enforce limit when offset is zero', async () => {
+      mockGetBoxesByAddressUnspent();
+      const network = getNetwork();
+      const testTokenId = testAddressBoxes[1].assets[0].tokenId;
+
+      const actualBoxes = await network.getBoxesByTokenId(
+        testTokenId,
+        testAddress,
+        0,
+        1,
+      );
+
+      const matchingBoxBytes = testAddressBoxes.reduce(
+        (boxBytes, box, index) =>
+          box.assets.some((asset) => asset.tokenId === testTokenId)
+            ? [...boxBytes, testAddressBoxesBytes[index]]
+            : boxBytes,
+        [] as string[],
+      );
+      expect(matchingBoxBytes).toHaveLength(2);
+      const expectedBoxBytes = matchingBoxBytes.slice(0, 1);
+
+      expect(
+        actualBoxes.map((box) =>
+          Buffer.from(box.sigma_serialize_bytes()).toString('hex'),
+        ),
+      ).toEqual(expectedBoxBytes);
+    });
+
+    /**
+     * @target `ErgoNodeNetwork.getBoxesByTokenId` should paginate correctly
+     * when offset is greater than or equal to limit
+     * @dependencies
+     * - ergoNodeClient.getBoxesByAddressUnspent
+     * - testAddressBoxes
+     * - testAddressBoxesBytes
+     * @scenario
+     * - mock `getBoxesByAddressUnspent` of ergo node client
+     * - request offset=1, limit=1 for a token present in two matching boxes
+     * @expected
+     * - returned box bytes should equal slice(1, 2) of matching boxes
+     */
+    it('should paginate correctly when offset is greater than or equal to limit', async () => {
+      mockGetBoxesByAddressUnspent();
+      const network = getNetwork();
+      const testTokenId = testAddressBoxes[1].assets[0].tokenId;
+
+      const actualBoxes = await network.getBoxesByTokenId(
+        testTokenId,
+        testAddress,
+        1,
+        1,
+      );
+
+      const expectedBoxBytes = testAddressBoxes
+        .reduce(
+          (boxBytes, box, index) =>
+            box.assets.some((asset) => asset.tokenId === testTokenId)
+              ? [...boxBytes, testAddressBoxesBytes[index]]
+              : boxBytes,
+          [] as string[],
+        )
+        .slice(1, 2);
+
+      expect(expectedBoxBytes).toHaveLength(1);
+      expect(
+        actualBoxes.map((box) =>
+          Buffer.from(box.sigma_serialize_bytes()).toString('hex'),
+        ),
+      ).toEqual(expectedBoxBytes);
+    });
+
+    /**
      * @target `ErgoNodeNetwork.getBoxesByTokenId` should return an empty array
      * if address is not found or is invalid
      * @dependencies
