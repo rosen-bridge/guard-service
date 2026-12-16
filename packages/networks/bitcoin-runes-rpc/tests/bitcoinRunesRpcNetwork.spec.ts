@@ -101,6 +101,116 @@ describe('BitcoinRunesRpcNetwork', () => {
 
       expect(result).toEqual(-1);
     });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should return -1
+     * when RPC returns a null result without an error
+     * @dependencies
+     * - rateLimitedAxios
+     * - testData
+     * @scenario
+     * - mock RPC axios to return a JSON-RPC body with null result and null error
+     * - call getTxConfirmation
+     * @expected
+     * - it should return -1
+     */
+    it('should return -1 when RPC returns a null result without an error', async () => {
+      mockAxiosPost(ClientType.RPC, {
+        jsonrpc: '2.0',
+        result: null,
+        error: null,
+        id: testData.requestId,
+      });
+
+      const result = await network.getTxConfirmation(testData.txId);
+
+      expect(result).toEqual(-1);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should return -1
+     * when transaction result has no confirmations field
+     * @dependencies
+     * - rateLimitedAxios
+     * - testData
+     * @scenario
+     * - mock RPC axios to return an unconfirmed transaction result omitting confirmations
+     * - call getTxConfirmation
+     * @expected
+     * - it should return -1
+     */
+    it('should return -1 when transaction result has no confirmations field', async () => {
+      mockAxiosPost(ClientType.RPC, {
+        ...testData.rawTransactionResponse,
+        result: {
+          ...testData.rawTransactionResponse.result,
+          confirmations: undefined,
+        },
+      });
+
+      const result = await network.getTxConfirmation(testData.txId);
+
+      expect(result).toEqual(-1);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should throw FailedError
+     * when RPC rejects with a non-not-found error code
+     * @dependencies
+     * - rateLimitedAxios
+     * - testData
+     * @scenario
+     * - mock RPC axios to reject with an HTTP error response containing JSON-RPC error code -28
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw FailedError
+     */
+    it('should throw FailedError when RPC rejects with a non-not-found error code', async () => {
+      mockAxiosPostToThrow(ClientType.RPC, {
+        response: {
+          data: {
+            jsonrpc: '2.0',
+            result: null,
+            error: {
+              code: -28,
+              message: 'Loading block index...',
+            },
+          },
+        },
+      });
+
+      await expect(network.getTxConfirmation(testData.txId)).rejects.toThrow(
+        FailedError,
+      );
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getTxConfirmation` should throw FailedError
+     * when RPC returns a non-not-found error body
+     * @dependencies
+     * - rateLimitedAxios
+     * - testData
+     * @scenario
+     * - mock RPC axios to return a body with error code -28 and null result
+     * - run test and expect exception thrown
+     * @expected
+     * - it should throw FailedError
+     */
+    it('should throw FailedError when RPC returns a non-not-found error body', async () => {
+      mockAxiosPost(ClientType.RPC, {
+        jsonrpc: '2.0',
+        result: null,
+        error: {
+          code: -28,
+          message: 'Loading block index...',
+        },
+        id: testData.requestId,
+      });
+
+      await expect(network.getTxConfirmation(testData.txId)).rejects.toThrow(
+        FailedError,
+      );
+    });
   });
 
   describe('getAddressAssets', () => {
