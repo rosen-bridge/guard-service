@@ -6,6 +6,7 @@ import { BITCOIN_CHAIN, BTC } from '@rosen-chains/bitcoin';
 import { BITCOIN_RUNES_CHAIN } from '@rosen-chains/bitcoin-runes';
 import { ADA, CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { KOIOS_NETWORK } from '@rosen-chains/cardano-koios-network';
+import { DCR, DECRED_CHAIN } from '@rosen-chains/decred';
 import { DOGE, DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERG, ERGO_CHAIN } from '@rosen-chains/ergo';
 import { NODE_NETWORK } from '@rosen-chains/ergo-node-network';
@@ -76,6 +77,11 @@ class BalanceHandler {
           this.nativeTokenIds[chain] = HNS;
           this.chainsTokensPerIteration[chain] =
             Configs.balanceHandler.handshake.tokensPerIteration.rpc;
+          break;
+        case DECRED_CHAIN:
+          this.nativeTokenIds[chain] = DCR;
+          this.chainsTokensPerIteration[chain] =
+            Configs.balanceHandler.decred.tokensPerIteration.dcrdata;
           break;
         case ETHEREUM_CHAIN:
           this.nativeTokenIds[chain] = ETH;

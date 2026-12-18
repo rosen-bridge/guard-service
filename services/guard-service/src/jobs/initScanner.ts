@@ -21,6 +21,7 @@ import GuardsBinanceConfigs from '../configs/guardsBinanceConfigs';
 import GuardsBitcoinConfigs from '../configs/guardsBitcoinConfigs';
 import GuardsBitcoinRunesConfigs from '../configs/guardsBitcoinRunesConfigs';
 import GuardsCardanoConfigs from '../configs/guardsCardanoConfigs';
+import GuardsDecredConfigs from '../configs/guardsDecredConfigs';
 import GuardsDogeConfigs from '../configs/guardsDogeConfigs';
 import GuardsErgoConfigs from '../configs/guardsErgoConfigs';
 import GuardsEthereumConfigs from '../configs/guardsEthereumConfigs';
@@ -156,6 +157,12 @@ const createLoggers = () => ({
   ),
   handshakeEventTriggerExtractorLogger: DefaultLogger.getInstance().child(
     'handshake-event-trigger-extractor',
+  ),
+  decredCommitmentExtractorLogger: DefaultLogger.getInstance().child(
+    'decred-commitment-extractor',
+  ),
+  decredEventTriggerExtractorLogger: DefaultLogger.getInstance().child(
+    'decred-event-trigger-extractor',
   ),
   bitcoinRunesCommitmentExtractorLogger: DefaultLogger.getInstance().child(
     'bitcoin-runes-commitment-extractor',
@@ -296,6 +303,30 @@ const initScanner = () => {
     initialization,
   );
 
+  // init Decred extractors
+  const decredCommitmentExtractor = new CommitmentExtractor(
+    'decredCommitment',
+    [GuardsDecredConfigs.decredContractConfig.addresses.Commitment],
+    GuardsDecredConfigs.decredContractConfig.tokens.RWTId,
+    dataSource,
+    TokenHandler.getInstance().getTokenMap(),
+    commitmentInitialization,
+    loggers.decredCommitmentExtractorLogger,
+  );
+
+  const decredEventTriggerExtractor = new EventTriggerExtractor(
+    'decredEventTrigger',
+    dataSource,
+    networkType,
+    networkUrl,
+    GuardsDecredConfigs.decredContractConfig.addresses.WatcherTriggerEvent,
+    GuardsDecredConfigs.decredContractConfig.tokens.RWTId,
+    GuardsDecredConfigs.decredContractConfig.addresses.WatcherPermit,
+    GuardsDecredConfigs.decredContractConfig.addresses.Fraud,
+    loggers.decredEventTriggerExtractorLogger,
+    initialization,
+  );
+
   // init Cardano extractors
   const cardanoCommitmentExtractor = new CommitmentExtractor(
     'cardanoCommitment',
@@ -423,6 +454,8 @@ const initScanner = () => {
   ergoScanner.registerExtractor(firoEventTriggerExtractor);
   ergoScanner.registerExtractor(handshakeCommitmentExtractor);
   ergoScanner.registerExtractor(handshakeEventTriggerExtractor);
+  ergoScanner.registerExtractor(decredCommitmentExtractor);
+  ergoScanner.registerExtractor(decredEventTriggerExtractor);
   ergoScanner.registerExtractor(binanceCommitmentExtractor);
   ergoScanner.registerExtractor(binanceEventTriggerExtractor);
   ergoScanner.registerExtractor(bitcoinRunesCommitmentExtractor);

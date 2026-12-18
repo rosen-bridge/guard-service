@@ -113,6 +113,23 @@ handshake:
   tssChainCode: ''
   derivationPath:
     -
+decred:
+  chainNetwork: 'dcrdata' # 'dcrdata'
+  dcrdata:
+    url: 'https://data.dcr.pw'
+    timeout: 8
+    rps: 10 # request per second for dcrdata REST requests
+  bankPublicKey: '' # corresponding 33-byte compressed public key of lock address
+  txFeeSlippage: 20 # allowed slippage percentage for tx fees
+  confirmation: # required vote-approved block confirmations (~15 minutes; 3 raw blocks at 5-minute block target)
+    observation: 2 # an observation transaction (lock transaction) on Decred gets confirmed
+    payment: 2 # a payment transaction on Decred gets confirmed
+    cold: 2 # a cold storage transaction on Decred gets confirmed
+    manual: 2 # a manual transaction on Decred gets confirmed
+    arbitrary: 2 # an arbitrary transaction on Decred gets confirmed
+  tssChainCode: ''
+  derivationPath:
+    -
 doge:
   chainNetwork: 'rpc-blockcypher' # [esplora, rpc-blockcypher]
   esplora:
@@ -293,6 +310,7 @@ coldStorage:
     # doge: 0 # no tokens on this chain
     # firo: 0 # no tokens on this chain
     # handshake: 0 # no tokens on this chain
+    # decred: 0 # no tokens on this chain
     # bitcoin-runes is deliberately disabled, since its cold storage txs can not be verified yet
   thresholds:
     default: # unit: multiples of the token's minimum bridge fee
@@ -404,6 +422,9 @@ balanceHandler:
   handshake:
     tokensPerIteration:
       rpc: 9999
+  decred:
+    tokensPerIteration:
+      dcrdata: 9999
   doge:
     tokensPerIteration:
       esplora: 9999
