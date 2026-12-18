@@ -2,6 +2,7 @@ import { BINANCE_CHAIN, BNB } from '@rosen-chains/binance';
 import { BITCOIN_CHAIN, BTC } from '@rosen-chains/bitcoin';
 import { BITCOIN_RUNES_CHAIN } from '@rosen-chains/bitcoin-runes';
 import { ADA, CARDANO_CHAIN } from '@rosen-chains/cardano';
+import { DCR, DECRED_CHAIN } from '@rosen-chains/decred';
 import { DOGE, DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERG, ERGO_CHAIN } from '@rosen-chains/ergo';
 import { ETH, ETHEREUM_CHAIN } from '@rosen-chains/ethereum';
@@ -61,6 +62,7 @@ const SUPPORTED_CHAINS = [
   DOGE_CHAIN,
   FIRO_CHAIN,
   HANDSHAKE_CHAIN,
+  DECRED_CHAIN,
   BITCOIN_RUNES_CHAIN,
 ] as const;
 
@@ -84,6 +86,7 @@ const ChainNativeToken: Record<string, string> = {
   [DOGE_CHAIN]: DOGE,
   [FIRO_CHAIN]: FIRO,
   [HANDSHAKE_CHAIN]: HNS,
+  [DECRED_CHAIN]: DCR,
   [BINANCE_CHAIN]: BNB,
   [BITCOIN_RUNES_CHAIN]: BTC,
 };
@@ -96,6 +99,7 @@ const ChainConfigKey: Record<string, string> = {
   [DOGE_CHAIN]: DOGE_CHAIN,
   [FIRO_CHAIN]: FIRO_CHAIN,
   [HANDSHAKE_CHAIN]: HANDSHAKE_CHAIN,
+  [DECRED_CHAIN]: DECRED_CHAIN,
   [BINANCE_CHAIN]: BINANCE_CHAIN,
   [BITCOIN_RUNES_CHAIN]: 'bitcoinRunes',
 };

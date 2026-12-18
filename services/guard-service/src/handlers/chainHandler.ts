@@ -32,6 +32,12 @@ import CardanoKoiosNetwork, {
   KOIOS_NETWORK,
 } from '@rosen-chains/cardano-koios-network';
 import {
+  AbstractDecredNetwork,
+  DECRED_CHAIN,
+  DecredChain,
+} from '@rosen-chains/decred';
+import { DecredDcrdataNetwork } from '@rosen-chains/decred-dcrdata';
+import {
   AbstractDogeNetwork,
   DOGE_CHAIN,
   DogeChain,
@@ -58,6 +64,7 @@ import GuardsBinanceConfigs from '../configs/guardsBinanceConfigs';
 import GuardsBitcoinConfigs from '../configs/guardsBitcoinConfigs';
 import GuardsBitcoinRunesConfigs from '../configs/guardsBitcoinRunesConfigs';
 import GuardsCardanoConfigs from '../configs/guardsCardanoConfigs';
+import GuardsDecredConfigs from '../configs/guardsDecredConfigs';
 import GuardsDogeConfigs from '../configs/guardsDogeConfigs';
 import GuardsErgoConfigs from '../configs/guardsErgoConfigs';
 import GuardsEthereumConfigs from '../configs/guardsEthereumConfigs';
@@ -79,6 +86,7 @@ class ChainHandler {
   private readonly dogeChain: DogeChain;
   private readonly firoChain: FiroChain;
   private readonly handshakeChain: HandshakeChain;
+  private readonly decredChain: DecredChain;
   private readonly ethereumChain: EthereumChain;
   private readonly binanceChain: BinanceChain;
   private readonly bitcoinRunesChain: BitcoinRunesChain;
@@ -95,6 +103,7 @@ class ChainHandler {
     this.dogeChain = this.generateDogeChain();
     this.firoChain = this.generateFiroChain();
     this.handshakeChain = this.generateHandshakeChain();
+    this.decredChain = this.generateDecredChain();
     this.ethereumChain = this.generateEthereumChain();
     this.binanceChain = this.generateBinanceChain();
     this.bitcoinRunesChain = this.generateBitcoinRunesChain();
@@ -363,6 +372,51 @@ class ChainHandler {
   };
 
   /**
+   * generates Decred network and chain objects using configs
+   * @returns DecredChain object
+   */
+  private generateDecredChain = (): DecredChain => {
+    let network: AbstractDecredNetwork;
+    switch (GuardsDecredConfigs.chainNetworkName) {
+      case 'dcrdata':
+        network = new DecredDcrdataNetwork(
+          GuardsDecredConfigs.dcrdata.url,
+          DefaultLogger.getInstance().child('decredDcrdataNetwork'),
+          this.getSavedTransactionById,
+          GuardsDecredConfigs.dcrdata.timeout * 1000,
+        );
+        if (
+          GuardsDecredConfigs.dcrdata.rps !== undefined &&
+          GuardsDecredConfigs.dcrdata.rps > 0
+        )
+          RateLimitedAxiosConfig.addRule(
+            GuardsDecredConfigs.dcrdata.url,
+            GuardsDecredConfigs.dcrdata.rps,
+            1,
+            GuardsDecredConfigs.dcrdata.timeout,
+          );
+        break;
+      default:
+        throw Error(
+          `No case is defined for network [${GuardsDecredConfigs.chainNetworkName}]`,
+        );
+    }
+    const chainCode = GuardsDecredConfigs.tssChainCode;
+    const derivationPath = GuardsDecredConfigs.derivationPath;
+    const decredSignMediator = TssHandler.getInstance().wrapCurveSignMediator(
+      chainCode,
+      derivationPath,
+    );
+    return new DecredChain(
+      network,
+      GuardsDecredConfigs.chainConfigs,
+      TokenHandler.getInstance().getTokenMap(),
+      decredSignMediator,
+      DefaultLogger.getInstance().child('decredChain'),
+    );
+  };
+
+  /**
    * generates Ethereum network and chain objects using configs
    * @returns EthereumChain object
    */
@@ -511,6 +565,8 @@ class ChainHandler {
         return this.firoChain;
       case HANDSHAKE_CHAIN:
         return this.handshakeChain;
+      case DECRED_CHAIN:
+        return this.decredChain;
       case ETHEREUM_CHAIN:
         return this.ethereumChain;
       case BINANCE_CHAIN:
