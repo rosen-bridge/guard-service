@@ -298,6 +298,36 @@ describe('DecredDcrdataNetwork', () => {
       });
       expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
     });
+
+    /**
+     * @target `DecredDcrdataNetwork.getTxConfirmation` should reject non-regular trees and clamp confirmations to containingBlock.confirmations - 1
+     * @dependencies
+     * - mocked axios get
+     * @scenario
+     * - return a stake-tree tx (tree=1), then an approved regular tx whose raw confirmations (7) exceed containingBlock.confirmations (3) after a tip reorg
+     * @expected
+     * - returns -1 for stake tree and 2 (Math.min(7, 3) - 1) under tip-race clamping
+     */
+    it('should return -1 for non-regular trees and clamp confirmations against containingBlock', async () => {
+      getMock.mockResolvedValueOnce({
+        data: { ...testData.nativeRegularTx, tree: 1 },
+      });
+      expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
+
+      getMock.mockImplementation(async (path: string) => {
+        if (path === `/api/tx/${testData.txId1}`) {
+          return { data: { ...testData.nativeRegularTx, confirmations: 7 } };
+        }
+        if (path === `/api/block/hash/${testData.hash100}/verbose`) {
+          return { data: { ...testData.verboseBlock100, confirmations: 3 } };
+        }
+        if (path === `/api/block/hash/${testData.hash101Approve}/verbose`) {
+          return { data: testData.verboseBlock101Approve };
+        }
+        throw new Error(`Unexpected path: ${path}`);
+      });
+      expect(await network.getTxConfirmation(testData.txId1)).toBe(2);
+    });
   });
 
   describe('UTXO, balance, fee, broadcast, and mempool endpoints', () => {
@@ -426,25 +456,45 @@ describe('DecredDcrdataNetwork', () => {
         FailedError,
       );
 
-      // Saved local Guard transaction fallback when unbroadcast parent tx returns 404 on dcrdata
-      const savedDraft = new Transaction();
-      savedDraft.addInput(outPointFromTxid(testData.prevTxId, 0, 0));
-      savedDraft.addOutput(
+      // Saved local signed Guard transaction fallback when unbroadcast parent tx returns 404 on dcrdata
+      const savedSigned = new Transaction();
+      savedSigned.addInput(outPointFromTxid(testData.prevTxId, 0, 0), {
+        signatureScript: new Uint8Array([0x01, 0x02]),
+      });
+      savedSigned.addOutput(
         50_000_000n,
         new Uint8Array(Buffer.from(testData.lockScriptHex, 'hex')),
         0,
       );
-      const savedTxId = savedDraft.txid();
+      const savedTxId = savedSigned.txid();
+
+      const savedUnsigned = new Transaction();
+      savedUnsigned.addInput(outPointFromTxid(testData.prevTxId, 1, 0));
+      savedUnsigned.addOutput(
+        50_000_000n,
+        new Uint8Array(Buffer.from(testData.lockScriptHex, 'hex')),
+        0,
+      );
+      const unsignedTxId = savedUnsigned.txid();
+
       const networkWithSaved = new DecredDcrdataNetwork(
         'https://data.dcr.pw',
         undefined,
-        async (id: string) =>
-          id === savedTxId
-            ? ({
-                txId: savedTxId,
-                txBytes: savedDraft.serialize(),
-              } as never)
-            : undefined,
+        async (id: string) => {
+          if (id === savedTxId) {
+            return {
+              txId: savedTxId,
+              txBytes: savedSigned.serialize(),
+            } as never;
+          }
+          if (id === unsignedTxId) {
+            return {
+              txId: unsignedTxId,
+              txBytes: savedUnsigned.serialize(),
+            } as never;
+          }
+          return undefined;
+        },
         8000,
       );
       getMock.mockRejectedValueOnce({
@@ -457,6 +507,13 @@ describe('DecredDcrdataNetwork', () => {
         tree: 0,
         scriptPubKey: testData.lockScriptHex,
       });
+
+      getMock.mockRejectedValueOnce({
+        response: { status: 404, data: { error: 'tx not found' } },
+      });
+      await expect(
+        networkWithSaved.getUtxo(`${unsignedTxId}.0`),
+      ).rejects.toThrow(FailedError);
 
       // getFeeRatio: 0.0001 DCR/kB -> 10 atoms/B, 0.00025 -> 25 atoms/B, <=0 -> fallback 10
       getMock
@@ -546,6 +603,126 @@ describe('DecredDcrdataNetwork', () => {
           path === `/api/block/hash/${testData.hash101Approve}/verbose`,
       );
       expect(verboseCallsAfter).toHaveLength(2);
+    });
+
+    /**
+     * @target `DecredDcrdataNetwork.isInputBoxValidForPayment` should admit unspent outputs of signed saved Guard transactions, reject unsigned/spent/non-v0 saved outputs, and fall back to `isBoxUnspentAndValid`
+     * @dependencies
+     * - mocked axios get
+     * - getSavedTransactionById callback
+     * @scenario
+     * - check signed saved tx (404 unbroadcast, unspent on Insight, spent on Insight, non-v0 output), unsigned saved tx, and external approved/disapproved boxes
+     * @expected
+     * - returns true only for unspent version-0 outputs of signed saved txs or approved unspent external boxes
+     */
+    it('should validate signed saved Guard outputs, reject unsigned/spent/non-v0 saved outputs, and fall back to isBoxUnspentAndValid', async () => {
+      const signedSaved = new Transaction();
+      signedSaved.addInput(outPointFromTxid(testData.prevTxId, 0, 0), {
+        signatureScript: new Uint8Array([0x01, 0x02]),
+      });
+      signedSaved.addOutput(
+        50_000_000n,
+        new Uint8Array(Buffer.from(testData.lockScriptHex, 'hex')),
+        0,
+      );
+      signedSaved.addOutput(
+        10_000_000n,
+        new Uint8Array(Buffer.from(testData.lockScriptHex, 'hex')),
+        1,
+      );
+      const signedTxId = signedSaved.txid();
+
+      const unsignedSaved = new Transaction();
+      unsignedSaved.addInput(outPointFromTxid(testData.prevTxId, 1, 0));
+      unsignedSaved.addOutput(
+        50_000_000n,
+        new Uint8Array(Buffer.from(testData.lockScriptHex, 'hex')),
+        0,
+      );
+      const unsignedTxId = unsignedSaved.txid();
+
+      const networkWithSaved = new DecredDcrdataNetwork(
+        'https://data.dcr.pw',
+        undefined,
+        async (id: string) => {
+          if (id === signedTxId) {
+            return {
+              txId: signedTxId,
+              txBytes: signedSaved.serialize(),
+            } as never;
+          }
+          if (id === unsignedTxId) {
+            return {
+              txId: unsignedTxId,
+              txBytes: unsignedSaved.serialize(),
+            } as never;
+          }
+          return undefined;
+        },
+        8000,
+      );
+
+      // Signed saved tx not yet indexed on dcrdata (404) -> true
+      getMock.mockRejectedValueOnce({
+        response: { status: 404, data: { error: 'tx not found' } },
+      });
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.0`),
+      ).toBe(true);
+
+      // Signed saved tx unspent on Insight -> true
+      getMock.mockResolvedValueOnce({
+        data: {
+          txid: signedTxId,
+          confirmations: 0,
+          vout: [{ value: 0.5, n: 0, spentTxId: null }],
+        },
+      });
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.0`),
+      ).toBe(true);
+
+      // Signed saved tx already spent on Insight -> false
+      getMock.mockResolvedValueOnce({
+        data: {
+          txid: signedTxId,
+          confirmations: 1,
+          vout: [{ value: 0.5, n: 0, spentTxId: 'aa'.repeat(32) }],
+        },
+      });
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.0`),
+      ).toBe(false);
+
+      // Signed saved tx with non-zero script version -> false (no network call)
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.1`),
+      ).toBe(false);
+
+      // Unsigned saved tx -> false (no network call)
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${unsignedTxId}.0`),
+      ).toBe(false);
+
+      // External box falls back to isBoxUnspentAndValid (approved & unspent -> true)
+      getMock.mockImplementation(async (path: string) => {
+        if (path === `/api/tx/${testData.txId1}`) {
+          return { data: testData.nativeRegularTx };
+        }
+        if (path === `/api/block/hash/${testData.hash100}/verbose`) {
+          return { data: testData.verboseBlock100 };
+        }
+        if (path === `/api/block/hash/${testData.hash101Approve}/verbose`) {
+          return { data: testData.verboseBlock101Approve };
+        }
+        if (path === `/insight/api/tx/${testData.txId1}`) {
+          return { data: testData.insightTxUnspent };
+        }
+        throw new Error(`Unexpected path: ${path}`);
+      });
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${testData.txId1}.1`),
+      ).toBe(true);
     });
   });
 });

@@ -20,6 +20,7 @@ import {
   DECRED_TX_TREE_REGULAR,
   DecredTx,
   DecredUtxo,
+  isTxSigned,
 } from '@rosen-chains/decred';
 import RateLimitedAxios, {
   Axios as RateLimitedAxiosClass,
@@ -327,10 +328,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
   };
 
   /**
-   * gets vote-aware confirmation count for a transaction:
-   * -1 if unknown (404/422), in mempool, orphaned, or disapproved;
+   * gets vote-aware confirmation count for a regular-tree transaction:
+   * -1 if unknown (404/422), non-regular tree, in mempool, orphaned, or disapproved;
    * 0 if in the unvoted chain tip (confirmations === 1);
-   * (tx.confirmations - 1) once its containing block is approved by nextblockhash.
+   * Math.min(tx.confirmations, containingBlock.confirmations) - 1 once approved by nextblockhash.
    * @param txId transaction id
    */
   getTxConfirmation = async (txId: string): Promise<number> => {
@@ -347,6 +348,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
         `Failed to fetch transaction [${txId}] confirmation from dcrdata: `,
         e,
       );
+    }
+
+    if (tx.tree !== undefined && tx.tree !== DECRED_TX_TREE_REGULAR) {
+      return -1;
     }
 
     const rawConfs = tx.confirmations ?? 0;
@@ -378,7 +383,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
       return -1;
     }
 
-    return rawConfs - 1;
+    return Math.min(rawConfs, containingBlock.confirmations) - 1;
   };
 
   /**
@@ -486,6 +491,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
         const parsedSavedTx = Transaction.fromBytes(savedTx.txBytes);
         if (
           parsedSavedTx.txid() !== txId ||
+          !isTxSigned(parsedSavedTx) ||
           index >= parsedSavedTx.outputs.length ||
           parsedSavedTx.outputs[index].version !== DECRED_SCRIPT_VERSION
         ) {
@@ -556,6 +562,11 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
       if (parsedSavedTx.txid() !== txId) {
         throw new FailedError(
           `Saved transaction bytes for [${txId}] do not match its txid`,
+        );
+      }
+      if (!isTxSigned(parsedSavedTx)) {
+        throw new FailedError(
+          `Saved transaction [${txId}] is not signed and cannot be chained`,
         );
       }
       if (index >= parsedSavedTx.outputs.length) {
