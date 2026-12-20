@@ -74,6 +74,27 @@ handshake:
     - 84
     - 0
     - 0
+decred:
+  chainNetwork: 'dcrdata'
+  dcrdata:
+    url: 'https://data.dcr.pw'
+    timeout: 8
+    rps: 10
+  bankPublicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+  txFeeSlippage: 20
+  confirmation:
+    observation: 2
+    payment: 2
+    cold: 2
+    manual: 2
+    arbitrary: 2
+  tssChainCode: 'DecredChainCode'
+  derivationPath:
+    - 44
+    - 42
+    - 0
+    - 0
+    - 0
 doge:
   chainNetwork: 'rpc-blockcypher'
   bankPublicKey: 'bcb07faa6c0f19e2f2587aa9ef6f43a68fc0135321216a71dc87c8527af4ca6a'
