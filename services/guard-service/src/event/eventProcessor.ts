@@ -8,6 +8,7 @@ import {
   TransactionType,
 } from '@rosen-chains/abstract-chain';
 import { ERGO_CHAIN, ErgoChain } from '@rosen-chains/ergo';
+import { FIRO_CHAIN } from '@rosen-chains/firo';
 
 import TxAgreement from '../agreement/txAgreement';
 import Configs from '../configs/configs';
@@ -37,6 +38,14 @@ class EventProcessor {
     const rawEvents = await dbAction.getUnconfirmedEvents();
     for (const event of rawEvents) {
       try {
+        // -- NOTE: Events targeted to Firo are temporary disabled
+        if (event.toChain === FIRO_CHAIN) {
+          logger.debug(
+            `Skipping validation of event [${event.eventId}] temporary (targeted to Firo)`,
+          );
+          continue;
+        }
+        // --
         // check if event is confirmed enough
         if (
           await EventVerifier.isEventConfirmedEnough(
@@ -89,6 +98,14 @@ class EventProcessor {
         EventStatus.pendingReward,
       ]);
     for (const event of confirmedEvents) {
+      // -- NOTE: Events targeted to Firo are temporary disabled
+      if (event.eventData.toChain === FIRO_CHAIN) {
+        logger.debug(
+          `Skipping process of event [${event.id}] temporary (targeted to Firo)`,
+        );
+        continue;
+      }
+      // --
       if (GuardTurn.guardTurn() !== GuardPkHandler.getInstance().guardId) {
         logger.info(`Turn is over. Abort process of confirmed events`);
         break;

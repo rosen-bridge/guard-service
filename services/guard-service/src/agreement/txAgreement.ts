@@ -7,6 +7,7 @@ import {
   PaymentTransaction,
   TransactionType,
 } from '@rosen-chains/abstract-chain';
+import { FIRO_CHAIN } from '@rosen-chains/firo';
 
 import RosenDialer from '../communication/rosenDialer';
 import Configs from '../configs/configs';
@@ -277,6 +278,14 @@ class TxAgreement extends Communicator {
     timestamp: number,
     receiver: string,
   ): Promise<void> => {
+    // -- NOTE: Events targeted to Firo are temporary disabled
+    if (tx.network === FIRO_CHAIN) {
+      logger.debug(
+        `Skipping process of tx [${tx.txId}] associate to event [${tx.eventId}] (targeted to Firo)`,
+      );
+      return;
+    }
+    // --
     // verify transaction
     if (!(await this.verifyTransactionRequest(tx, creatorId))) return;
 
@@ -500,6 +509,14 @@ class TxAgreement extends Communicator {
     timestamp: number,
     sender: string,
   ): Promise<void> => {
+    // -- NOTE: Events targeted to Firo are temporary disabled
+    if (tx.network === FIRO_CHAIN) {
+      logger.debug(
+        `Skipping process of approval message for tx [${tx.txId}] associate to event [${tx.eventId}] (targeted to Firo)`,
+      );
+      return;
+    }
+    // --
     const txDataHash = TransactionSerializer.getTxDataHash(tx);
     let baseError = `Received approval message for tx [${tx.txId}] (with data hash [${txDataHash}]) from sender [${sender}] `;
     let signs = 0;
