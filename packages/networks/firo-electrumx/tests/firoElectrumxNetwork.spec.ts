@@ -208,17 +208,29 @@ describe('FiroElectrumXNetwork', () => {
      * @dependencies
      * - ElectrumXSocket
      * @scenario
-     * - mock transaction hex and listunspent containing the box
+     * - mock confirmed transaction and listunspent containing the box
      * @expected
      * - it should return true
+     * - it should request listunspent with mempool excluded
      */
     it('should return true for unspent output', async () => {
-      setMockResponses([testData.txHex, [testData.unspentOutput]]);
+      setMockResponses([
+        {
+          hex: testData.txHex,
+          blockhash: testData.txBlockHash,
+          confirmations: 1,
+        },
+        [testData.unspentOutput],
+      ]);
 
       const network = createNetwork();
       const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
 
       expect(result).toEqual(true);
+      expect(getMockRequests()[1]).toEqual({
+        method: 'blockchain.scripthash.listunspent',
+        params: [expect.any(String), false],
+      });
     });
 
     /**
@@ -226,14 +238,69 @@ describe('FiroElectrumXNetwork', () => {
      * @dependencies
      * - ElectrumXSocket
      * @scenario
-     * - mock transaction hex but listunspent not containing the box
+     * - mock confirmed transaction but listunspent not containing the box
      * @expected
      * - it should return false
      */
     it('should return false for spent output', async () => {
       setMockResponses([
-        testData.txHex,
+        {
+          hex: testData.txHex,
+          blockhash: testData.txBlockHash,
+          confirmations: 1,
+        },
         [], // empty listunspent means output is spent
+      ]);
+
+      const network = createNetwork();
+      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+
+      expect(result).toEqual(false);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return true for an output of an unconfirmed transaction
+     * @dependencies
+     * - ElectrumXSocket
+     * @scenario
+     * - mock verbose get to return an existing tx without confirmations
+     * @expected
+     * - it should return true
+     * - it should not request listunspent
+     */
+    it('should return true for an output of an unconfirmed transaction', async () => {
+      setMockResponses([{ hex: testData.txHex }]);
+
+      const network = createNetwork();
+      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+
+      expect(result).toEqual(true);
+      expect(getMockRequests()).toEqual([
+        {
+          method: 'blockchain.transaction.get',
+          params: [testData.txId, true],
+        },
+      ]);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return false for an output of a transaction in an orphaned block
+     * @dependencies
+     * - ElectrumXSocket
+     * @scenario
+     * - mock verbose get to return a tx with a blockhash and no confirmations
+     * - mock listunspent not containing the box
+     * @expected
+     * - it should return false
+     */
+    it('should return false for an output of a transaction in an orphaned block', async () => {
+      setMockResponses([
+        {
+          hex: testData.txHex,
+          blockhash: testData.txBlockHash,
+          confirmations: 0,
+        },
+        [],
       ]);
 
       const network = createNetwork();
@@ -460,6 +527,7 @@ describe('FiroElectrumXNetwork', () => {
      * - mock ElectrumX listunspent response
      * @expected
      * - it should return paginated UTXOs in correct format
+     * - it should request listunspent with mempool excluded
      */
     it('should return address UTXOs successfully with pagination', async () => {
       setMockResponses([testData.mockAddressUtxos]);
@@ -468,6 +536,12 @@ describe('FiroElectrumXNetwork', () => {
       const result = await network.getAddressBoxes(testData.lockAddress, 0, 2);
 
       expect(result).toEqual(testData.expectedAddressBoxes);
+      expect(getMockRequests()).toEqual([
+        {
+          method: 'blockchain.scripthash.listunspent',
+          params: [expect.any(String), false],
+        },
+      ]);
     });
 
     /**
