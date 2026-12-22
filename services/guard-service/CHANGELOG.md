@@ -1,5 +1,34 @@
 # guard-service
 
+## 13.0.1
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/bitcoin@13.0.0
+  - @rosen-chains/bitcoin-runes@7.0.0
+  - @rosen-chains/cardano@19.0.0
+  - @rosen-chains/ergo@17.0.0
+  - @rosen-chains/handshake@3.0.0
+  - @rosen-chains/doge@7.0.0
+  - @rosen-chains/firo@3.0.0
+  - @rosen-chains/doge-esplora@3.0.0
+  - @rosen-chains/doge-blockcypher@2.0.0
+  - @rosen-chains/firo-electrumx@1.0.0
+  - @rosen-chains/evm@12.0.0
+  - @rosen-chains/binance@5.0.0
+  - @rosen-chains/ethereum@5.0.0
+  - @rosen-chains/evm-rpc@5.0.0
+  - @rosen-chains/bitcoin-esplora@5.0.8
+  - @rosen-chains/bitcoin-runes-rpc@2.0.10
+  - @rosen-chains/cardano-blockfrost-network@10.0.7
+  - @rosen-chains/cardano-koios-network@13.0.7
+  - @rosen-chains/doge-rpc@1.0.8
+  - @rosen-chains/ergo-explorer-network@10.0.8
+  - @rosen-chains/ergo-node-network@10.0.8
+  - @rosen-chains/handshake-rpc@0.1.2
+
 ## 13.0.0
 
 ### Major Changes

@@ -1,5 +1,13 @@
 # @rosen-chains/handshake-rpc
 
+## 0.1.2
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/handshake@3.0.0
+
 ## 0.1.1
 
 ### Patch Changes

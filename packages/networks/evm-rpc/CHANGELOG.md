@@ -1,5 +1,18 @@
 # @rosen-chains/evm-rpc
 
+## 5.0.0
+
+### Major Changes
+
+- Remove `getActualTxId`, `getTransactionByNonce` and the `dataSource` constructor argument
+- Make `getTxConfirmation` and `getTransactionStatus` accept only the signed tx id
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/evm@12.0.0
+
 ## 4.0.8
 
 ### Patch Changes

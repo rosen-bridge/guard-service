@@ -1,5 +1,19 @@
 # @rosen-chains/doge
 
+## 7.0.0
+
+### Major Changes
+
+- Move `getActualTxId` and the `getSavedTransactionById` callback from the network to the chain
+- Replace `getActualTxId` with the spending tx lookup in the abstract network
+
+### Patch Changes
+
+- Fix `isTxInMempool` to check the signed tx id instead of the unsigned hash
+- Resolve the actual tx id before getting tx confirmation
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+
 ## 6.0.0
 
 ### Major Changes

@@ -1,5 +1,4 @@
 ---
-'@rosen-chains/evm-rpc': major
 '@rosen-chains/evm-op-stack-rpc': major
 ---
 

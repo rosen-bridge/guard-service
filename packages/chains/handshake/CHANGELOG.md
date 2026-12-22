@@ -1,5 +1,16 @@
 # @rosen-chains/handshake
 
+## 3.0.0
+
+### Major Changes
+
+- Move `getActualTxId` from the network to the chain
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+
 ## 2.0.0
 
 ### Major Changes
