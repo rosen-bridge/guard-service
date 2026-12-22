@@ -1,5 +1,13 @@
 # @rosen-chains/ergo-node-network
 
+## 10.0.8
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/ergo@17.0.0
+
 ## 10.0.7
 
 ### Patch Changes

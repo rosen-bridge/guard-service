@@ -1,5 +1,16 @@
 # @rosen-chains/bitcoin
 
+## 13.0.0
+
+### Major Changes
+
+- Move `getActualTxId` from the network to the chain
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+
 ## 12.0.0
 
 ### Major Changes

@@ -1,6 +1,6 @@
 {
   "name": "@rosen-chains/evm",
-  "version": "11.0.0",
+  "version": "12.0.0",
   "description": "this project contains evm chains for Rosen-bridge",
   "keywords": [
     "rosen"
@@ -38,7 +38,7 @@
     "@rosen-bridge/json-bigint": "^1.1.0",
     "@rosen-bridge/rosen-extractor": "^12.1.2",
     "@rosen-bridge/tokens": "^6.0.2",
-    "@rosen-chains/abstract-chain": "^18.0.0",
+    "@rosen-chains/abstract-chain": "^19.0.0",
     "ethers": "6.16.0"
   },
   "engines": {

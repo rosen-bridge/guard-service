@@ -1,5 +1,16 @@
 # @rosen-chains/ethereum
 
+## 5.0.0
+
+### Major Changes
+
+- Add `dataSource` argument to `EvmChain` constructor to look up lock address txs from database
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/evm@12.0.0
+
 ## 4.0.4
 
 ### Patch Changes

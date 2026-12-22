@@ -1,5 +1,24 @@
 # @rosen-chains/firo-electrumx
 
+## 1.0.0
+
+### Major Changes
+
+- Remove `getActualTxId` and the `getSavedTransactionById` constructor argument
+- Make `getTxConfirmation` accept only the signed tx id
+
+### Minor Changes
+
+- Make the spending tx lookup public
+
+### Patch Changes
+
+- Pass `include_mempool = false` to `blockchain.scripthash.listunspent` in `getAddressBoxes` and `isBoxUnspentAndValid`, so both consider mined blocks only. Requires an ElectrumX server that supports this argument
+- Treat an output of an unconfirmed transaction as unspent in `isBoxUnspentAndValid`, since it cannot be spent in a mined block yet
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/firo@3.0.0
+
 ## 0.1.4
 
 ### Patch Changes

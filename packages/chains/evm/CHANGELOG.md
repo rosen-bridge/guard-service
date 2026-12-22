@@ -1,5 +1,19 @@
 # @rosen-chains/evm
 
+## 12.0.0
+
+### Major Changes
+
+- Move `getActualTxId` from the network to `EvmChain`
+- Add `dataSource` argument to `EvmChain` constructor to look up lock address txs from database
+- Remove `getActualTxId`, `getTransactionByNonce` and the `TransactionHashes` type from the abstract network
+- Make network `getTxConfirmation` and `getTransactionStatus` accept only the signed tx id
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+
 ## 11.0.0
 
 ### Major Changes

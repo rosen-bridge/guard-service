@@ -1,5 +1,22 @@
 # @rosen-chains/doge-blockcypher
 
+## 2.0.0
+
+### Major Changes
+
+- Remove `getActualTxId` and the `getSavedTransactionById` constructor argument
+- Make `getTxConfirmation` accept only the signed tx id
+
+### Minor Changes
+
+- Make the spending tx lookup public
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/doge@7.0.0
+
 ## 1.0.7
 
 ### Patch Changes
