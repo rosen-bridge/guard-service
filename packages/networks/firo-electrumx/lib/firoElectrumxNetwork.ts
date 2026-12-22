@@ -233,7 +233,8 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Fetches UTXOs for an address and applies offset/limit pagination.
+   * Fetches UTXOs for an address as of mined blocks (mempool is excluded)
+   * and applies offset/limit pagination.
    * @param address Firo address
    * @param offset number of UTXOs to skip
    * @param limit maximum number of UTXOs to return
@@ -248,7 +249,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
       const scripthash = addressToScripthash(address);
       const utxos = await this.client.sendRequest<Array<FiroUnspentOutput>>(
         'blockchain.scripthash.listunspent',
-        [scripthash],
+        [scripthash, false], // scripthash, include_mempool
       );
 
       const firoUtxos = utxos.slice(offset, offset + limit).map((utxo) => ({
@@ -271,23 +272,38 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Checks whether a transaction output is still unspent.
+   * Checks whether a transaction output is still unspent in mined blocks
+   * (mempool is excluded). An output of a mempool transaction is
+   * unspent, since it cannot be spent in a mined block yet.
    * @param boxId box id in txId.index format
-   * @returns true if the output is present in ElectrumX listunspent
+   * @returns true if the output is not spent in a mined block
    */
   isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
     const [txId, outputIndexStr] = boxId.split('.');
     const outputIndex = parseInt(outputIndexStr, 10);
 
     try {
-      const txHex = await this.client.sendRequest<string>(
+      const verboseTx = await this.client.sendRequest<FiroVerboseTransaction>(
         'blockchain.transaction.get',
-        [txId],
+        [txId, true],
       );
-      const tx = parseTransactionHex(txHex);
+      if (!verboseTx.hex) {
+        throw new UnexpectedApiError(`Transaction [${txId}] has no raw hex`);
+      }
+      const tx = parseTransactionHex(verboseTx.hex);
 
-      if (Number.isNaN(outputIndex) || outputIndex >= tx.outputs.length) {
+      if (
+        Number.isNaN(outputIndex) ||
+        outputIndex < 0 ||
+        outputIndex >= tx.outputs.length
+      ) {
         return false;
+      }
+
+      // an output of a mempool transaction cannot be spent in a mined block yet
+      // (a transaction of an orphaned block has no confirmations but has a blockhash)
+      if ((verboseTx.confirmations ?? 0) <= 0 && !verboseTx.blockhash) {
+        return true;
       }
 
       const scriptPubKey = tx.outputs[outputIndex]!.scriptPubKey;
@@ -295,7 +311,10 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
 
       const unspent = await this.client.sendRequest<
         Array<Pick<FiroUnspentOutput, 'tx_hash' | 'tx_pos'>>
-      >('blockchain.scripthash.listunspent', [scripthash]);
+      >(
+        'blockchain.scripthash.listunspent',
+        [scripthash, false], // scripthash, include_mempool
+      );
 
       return unspent.some(
         (utxo) => utxo.tx_hash === txId && utxo.tx_pos === outputIndex,
@@ -377,7 +396,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   /**
    * Checks whether a transaction is currently unconfirmed in the mempool.
    * @param txId transaction id
-   * @returns true when the transaction exists without confirmations
+   * @returns true when the transaction has neither confirmations nor a block hash
    */
   isTxInMempool = async (txId: string): Promise<boolean> => {
     try {
@@ -385,7 +404,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
         'blockchain.transaction.get',
         [txId, true],
       );
-      return (tx.confirmations ?? 0) <= 0;
+      return (tx.confirmations ?? 0) <= 0 && !tx.blockhash;
     } catch (e) {
       if (this.isNotFoundError(e)) {
         this.logger.debug(`tx [${txId}] is not found`);
