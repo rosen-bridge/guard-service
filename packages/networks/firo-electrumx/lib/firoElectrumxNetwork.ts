@@ -6,15 +6,9 @@ import {
   BlockInfo,
   FailedError,
   NetworkError,
-  PaymentTransaction,
   UnexpectedApiError,
 } from '@rosen-chains/abstract-chain';
-import {
-  AbstractFiroNetwork,
-  FiroTx,
-  FiroUtxo,
-  FIRO_NETWORK,
-} from '@rosen-chains/firo';
+import { AbstractFiroNetwork, FiroTx, FiroUtxo } from '@rosen-chains/firo';
 
 import {
   addressToScripthash,
@@ -34,32 +28,24 @@ import {
 class FiroElectrumXNetwork extends AbstractFiroNetwork {
   protected client: ElectrumXSocket;
 
-  private readonly getSavedTransactionById: (
-    txId: string,
-  ) => Promise<PaymentTransaction | undefined>;
-
   /**
    * Creates a Firo ElectrumX network provider.
    * @param host ElectrumX host
    * @param port ElectrumX port
-   * @param getSavedTransactionById saved transaction lookup callback
    * @param reconnectDelay socket reconnect delay in seconds
    * @param timeout socket timeout in seconds
+   * @param useTls whether to connect using TLS
    * @param logger network logger
    */
   constructor(
     host: string,
     port: number,
-    getSavedTransactionById: (
-      txId: string,
-    ) => Promise<PaymentTransaction | undefined>,
     reconnectDelay?: number,
     timeout?: number,
     useTls?: boolean,
     logger?: AbstractLogger,
   ) {
     super(logger);
-    this.getSavedTransactionById = getSavedTransactionById;
     this.client = new ElectrumXSocket(
       host,
       port,
@@ -218,16 +204,6 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Fetches confirmations for a transaction, resolving saved unsigned hashes first.
-   * @param transactionId transaction id or saved unsigned transaction hash
-   * @returns confirmation count, or -1 for unconfirmed/not found transactions
-   */
-  getTxConfirmation = async (transactionId: string): Promise<number> => {
-    const realTxId = await this.getActualTxId(transactionId);
-    return await this.getTxConfirmationSigned(realTxId);
-  };
-
-  /**
    * Fetches the native Firo balance for an address.
    * @param address Firo address
    * @returns native token balance and an empty token list
@@ -257,7 +233,8 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Fetches UTXOs for an address and applies offset/limit pagination.
+   * Fetches UTXOs for an address as of mined blocks (mempool is excluded)
+   * and applies offset/limit pagination.
    * @param address Firo address
    * @param offset number of UTXOs to skip
    * @param limit maximum number of UTXOs to return
@@ -272,7 +249,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
       const scripthash = addressToScripthash(address);
       const utxos = await this.client.sendRequest<Array<FiroUnspentOutput>>(
         'blockchain.scripthash.listunspent',
-        [scripthash],
+        [scripthash, false], // scripthash, include_mempool
       );
 
       const firoUtxos = utxos.slice(offset, offset + limit).map((utxo) => ({
@@ -295,23 +272,38 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Checks whether a transaction output is still unspent.
+   * Checks whether a transaction output is still unspent in mined blocks
+   * (mempool is excluded). An output of a mempool transaction is
+   * unspent, since it cannot be spent in a mined block yet.
    * @param boxId box id in txId.index format
-   * @returns true if the output is present in ElectrumX listunspent
+   * @returns true if the output is not spent in a mined block
    */
   isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
     const [txId, outputIndexStr] = boxId.split('.');
     const outputIndex = parseInt(outputIndexStr, 10);
 
     try {
-      const txHex = await this.client.sendRequest<string>(
+      const verboseTx = await this.client.sendRequest<FiroVerboseTransaction>(
         'blockchain.transaction.get',
-        [txId],
+        [txId, true],
       );
-      const tx = parseTransactionHex(txHex);
+      if (!verboseTx.hex) {
+        throw new UnexpectedApiError(`Transaction [${txId}] has no raw hex`);
+      }
+      const tx = parseTransactionHex(verboseTx.hex);
 
-      if (Number.isNaN(outputIndex) || outputIndex >= tx.outputs.length) {
+      if (
+        Number.isNaN(outputIndex) ||
+        outputIndex < 0 ||
+        outputIndex >= tx.outputs.length
+      ) {
         return false;
+      }
+
+      // an output of a mempool transaction cannot be spent in a mined block yet
+      // (a transaction of an orphaned block has no confirmations but has a blockhash)
+      if ((verboseTx.confirmations ?? 0) <= 0 && !verboseTx.blockhash) {
+        return true;
       }
 
       const scriptPubKey = tx.outputs[outputIndex]!.scriptPubKey;
@@ -319,7 +311,10 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
 
       const unspent = await this.client.sendRequest<
         Array<Pick<FiroUnspentOutput, 'tx_hash' | 'tx_pos'>>
-      >('blockchain.scripthash.listunspent', [scripthash]);
+      >(
+        'blockchain.scripthash.listunspent',
+        [scripthash, false], // scripthash, include_mempool
+      );
 
       return unspent.some(
         (utxo) => utxo.tx_hash === txId && utxo.tx_pos === outputIndex,
@@ -401,7 +396,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   /**
    * Checks whether a transaction is currently unconfirmed in the mempool.
    * @param txId transaction id
-   * @returns true when the transaction exists without confirmations
+   * @returns true when the transaction has neither confirmations nor a block hash
    */
   isTxInMempool = async (txId: string): Promise<boolean> => {
     try {
@@ -409,7 +404,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
         'blockchain.transaction.get',
         [txId, true],
       );
-      return (tx.confirmations ?? 0) <= 0;
+      return (tx.confirmations ?? 0) <= 0 && !tx.blockhash;
     } catch (e) {
       if (this.isNotFoundError(e)) {
         this.logger.debug(`tx [${txId}] is not found`);
@@ -448,9 +443,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
    * @param transactionId signed transaction id
    * @returns confirmation count, or -1 for unconfirmed/not found transactions
    */
-  protected getTxConfirmationSigned = async (
-    transactionId: string,
-  ): Promise<number> => {
+  getTxConfirmation = async (transactionId: string): Promise<number> => {
     try {
       const tx = await this.client.sendRequest<FiroVerboseTransaction>(
         'blockchain.transaction.get',
@@ -478,99 +471,50 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Resolves a saved unsigned transaction hash to its signed transaction id.
-   * @param hash unsigned transaction hash or signed transaction id
-   * @returns signed transaction id when the saved transaction is available
-   */
-  getActualTxId = async (hash: string): Promise<string> => {
-    let actualTxId = hash;
-    try {
-      const realPaymentTx = await this.getSavedTransactionById(hash);
-
-      if (realPaymentTx) {
-        const realTx = Psbt.fromBuffer(Buffer.from(realPaymentTx.txBytes), {
-          network: FIRO_NETWORK,
-        });
-
-        try {
-          actualTxId = realTx.extractTransaction(true).getId();
-        } catch {
-          const spentTx = await this.getTransactionSpendingInput(
-            realTx.txInputs[0].index,
-            this.inputHashToTxId(realTx.txInputs[0].hash),
-          );
-          if (spentTx) {
-            const sameInputs = realTx.txInputs.every((input, i) => {
-              const spentInput = spentTx.inputs[i];
-              return (
-                spentInput !== undefined &&
-                spentInput.txId === this.inputHashToTxId(input.hash) &&
-                spentInput.index === input.index
-              );
-            });
-            const sameOutputs = realTx.txOutputs.every((output, i) => {
-              const spentOutput = spentTx.outputs[i];
-              return (
-                spentOutput !== undefined &&
-                spentOutput.scriptPubKey ===
-                  Buffer.from(output.script).toString('hex') &&
-                spentOutput.value === BigInt(output.value)
-              );
-            });
-            if (sameInputs && sameOutputs) {
-              actualTxId = spentTx.id;
-            }
-          }
-        }
-      }
-    } catch (e) {
-      throw this.wrapError(
-        `Failed to get actual txId for tx [${hash}] from database`,
-        e,
-      );
-    }
-
-    return actualTxId;
-  };
-
-  /**
    * Finds a transaction that spends the requested output using ElectrumX history.
    * @param index spent output index
    * @param txId spent transaction id
    * @returns spending transaction when found
    */
-  private getTransactionSpendingInput = async (
+  getTransactionSpendingInput = async (
     index: number,
     txId: string,
   ): Promise<FiroTx | undefined> => {
-    const txHex = await this.getTransactionHex(txId);
-    const tx = parseTransactionHex(txHex);
-    const spentOutput = tx.outputs[index];
-    if (spentOutput === undefined) {
+    try {
+      const txHex = await this.getTransactionHex(txId);
+      const tx = parseTransactionHex(txHex);
+      const spentOutput = tx.outputs[index];
+      if (spentOutput === undefined) {
+        return undefined;
+      }
+
+      const history = await this.client.sendRequest<Array<FiroHistoryEntry>>(
+        'blockchain.scripthash.get_history',
+        [scriptPubKeyToScripthash(spentOutput.scriptPubKey)],
+      );
+
+      for (const historyItem of history) {
+        if (historyItem.tx_hash === txId) {
+          continue;
+        }
+
+        const candidate = await this.getTransaction(historyItem.tx_hash, '');
+        if (
+          candidate.inputs.some(
+            (input) => input.txId === txId && input.index === index,
+          )
+        ) {
+          return candidate;
+        }
+      }
+
       return undefined;
+    } catch (e) {
+      throw this.wrapError(
+        `Failed to get spending transaction of output [${txId}.${index}] from Firo ElectrumX`,
+        e,
+      );
     }
-
-    const history = await this.client.sendRequest<Array<FiroHistoryEntry>>(
-      'blockchain.scripthash.get_history',
-      [scriptPubKeyToScripthash(spentOutput.scriptPubKey)],
-    );
-
-    for (const historyItem of history) {
-      if (historyItem.tx_hash === txId) {
-        continue;
-      }
-
-      const candidate = await this.getTransaction(historyItem.tx_hash, '');
-      if (
-        candidate.inputs.some(
-          (input) => input.txId === txId && input.index === index,
-        )
-      ) {
-        return candidate;
-      }
-    }
-
-    return undefined;
   };
 
   /**
@@ -583,14 +527,6 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
       blockHash,
     ]);
   };
-
-  /**
-   * Converts a PSBT input hash to display-order transaction id.
-   * @param hash little-endian input hash
-   * @returns transaction id
-   */
-  private inputHashToTxId = (hash: Buffer): string =>
-    Buffer.from(hash).reverse().toString('hex');
 
   /**
    * Checks whether an ElectrumX response means the target transaction is absent.

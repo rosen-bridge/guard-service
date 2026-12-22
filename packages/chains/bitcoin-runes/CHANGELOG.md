@@ -1,5 +1,17 @@
 # @rosen-chains/bitcoin-runes
 
+## 7.0.0
+
+### Major Changes
+
+- Move `getActualTxId` from the network to the chain
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/bitcoin@13.0.0
+
 ## 6.0.0
 
 ### Major Changes

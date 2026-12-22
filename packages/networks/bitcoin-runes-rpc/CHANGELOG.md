@@ -1,5 +1,13 @@
 # @rosen-chains/bitcoin-runes-rpc
 
+## 2.0.10
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@19.0.0
+  - @rosen-chains/bitcoin-runes@7.0.0
+
 ## 2.0.9
 
 ### Patch Changes

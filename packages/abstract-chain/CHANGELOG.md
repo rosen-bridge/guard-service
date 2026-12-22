@@ -1,5 +1,15 @@
 # @rosen-chains/abstract-chain
 
+## 19.0.0
+
+### Major Changes
+
+- Move `getActualTxId` from `AbstractChainNetwork` to `AbstractChain` as an abstract function
+
+### Minor Changes
+
+- Add protected `getTxConfirmation` hook to `getTxConfirmationStatus`
+
 ## 18.0.0
 
 ### Major Changes
