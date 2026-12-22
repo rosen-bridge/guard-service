@@ -396,7 +396,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   /**
    * Checks whether a transaction is currently unconfirmed in the mempool.
    * @param txId transaction id
-   * @returns true when the transaction exists without confirmations
+   * @returns true when the transaction has neither confirmations nor a block hash
    */
   isTxInMempool = async (txId: string): Promise<boolean> => {
     try {
@@ -404,7 +404,7 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
         'blockchain.transaction.get',
         [txId, true],
       );
-      return (tx.confirmations ?? 0) <= 0;
+      return (tx.confirmations ?? 0) <= 0 && !tx.blockhash;
     } catch (e) {
       if (this.isNotFoundError(e)) {
         this.logger.debug(`tx [${txId}] is not found`);
