@@ -33,10 +33,22 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
   protected client: RateLimitedAxiosClass;
   private apiPrefix: string;
 
-  constructor(url: string, logger?: AbstractLogger, apiPrefix?: string) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param apiPrefix
+   * @param timeout request timeout in seconds
+   */
+  constructor(
+    url: string,
+    logger?: AbstractLogger,
+    apiPrefix?: string,
+    timeout?: number,
+  ) {
     super(logger);
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
     });
     this.apiPrefix = apiPrefix || '/api';
   }

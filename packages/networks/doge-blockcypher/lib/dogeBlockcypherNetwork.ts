@@ -49,11 +49,17 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
     DogeNetworkFunction.getSpentTransactionByInputId,
   ] as DogeNetworkFunction[];
 
-  constructor(url: string, logger?: AbstractLogger) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param timeout request timeout in seconds
+   */
+  constructor(url: string, logger?: AbstractLogger, timeout?: number) {
     super(logger);
     // Use axios-rate-limit to limit to 3 requests per second
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
     });
   }
 

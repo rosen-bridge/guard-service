@@ -43,7 +43,18 @@ import {
 export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
   protected client: RateLimitedAxiosClass; // Node RPC client (port 12037)
 
-  constructor(url: string, logger?: AbstractLogger, auth?: RpcAuth) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param auth
+   * @param timeout request timeout in seconds
+   */
+  constructor(
+    url: string,
+    logger?: AbstractLogger,
+    auth?: RpcAuth,
+    timeout?: number,
+  ) {
     super(logger);
 
     const headers = { 'Content-Type': 'application/json' };
@@ -66,6 +77,7 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
     // Node RPC client for blockchain operations
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
       headers: headers,
       ...authConfig,
     });

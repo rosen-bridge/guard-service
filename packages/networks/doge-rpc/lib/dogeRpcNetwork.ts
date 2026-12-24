@@ -46,7 +46,18 @@ class DogeRpcNetwork extends PartialDogeNetwork {
     DogeNetworkFunction.getTransactionHex,
   ] as DogeNetworkFunction[];
 
-  constructor(url: string, logger?: AbstractLogger, auth?: RpcAuth) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param auth
+   * @param timeout request timeout in seconds
+   */
+  constructor(
+    url: string,
+    logger?: AbstractLogger,
+    auth?: RpcAuth,
+    timeout?: number,
+  ) {
     super(logger);
 
     const headers = { 'Content-Type': 'application/json' };
@@ -68,6 +79,7 @@ class DogeRpcNetwork extends PartialDogeNetwork {
 
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
       headers: headers,
       ...authConfig,
     });

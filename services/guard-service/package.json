@@ -88,6 +88,7 @@
     "@rosen-chains/handshake": "^3.0.0",
     "@rosen-chains/handshake-rpc": "^0.1.2",
     "@rosen-clients/rate-limited-axios": "^2.0.1",
+    "axios": "^1.13.2",
     "blakejs": "^1.2.1",
     "config": "^3.3.7",
     "ergo-lib-wasm-nodejs": "^0.24.1",

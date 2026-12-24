@@ -74,6 +74,7 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
         : {};
     this.rpcClient = RateLimitedAxios.create({
       baseURL: rpcConfig.url,
+      timeout: rpcConfig.timeout && rpcConfig.timeout * 1000,
       headers: rpcHeaders,
       ...rpcAuthConfig,
     });
@@ -88,6 +89,7 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
     }
     this.unisatClient = RateLimitedAxios.create({
       baseURL: unisatConfig.url,
+      timeout: unisatConfig.timeout && unisatConfig.timeout * 1000,
       headers: unisatHeaders,
     });
   }
