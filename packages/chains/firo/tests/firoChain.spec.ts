@@ -4,7 +4,6 @@ import { expect, describe, it, vi } from 'vitest';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TokenMap } from '@rosen-bridge/tokens';
 import {
-  BoxStatus,
   NotEnoughAssetsError,
   NotEnoughValidBoxesError,
   TransactionType,
@@ -1028,166 +1027,85 @@ describe('FiroChain', () => {
     const network = new TestFiroNetwork();
 
     /**
-     * @target FiroChain.isTxValid should return valid status when all inputs are unspent
+     * @target FiroChain.isTxValid should return true when all inputs are valid
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock network unspent box validation
-     * - run test
-     * - check returned value
-     * @expected
-     * - it should return true
-     */
-    it('should return valid status when all inputs are unspent', async () => {
-      // mock PaymentTransaction
-      const paymentTx = FiroTransaction.fromJson(
-        testData.transaction2PaymentTransaction,
-      );
-
-      // mock network validation
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
-
-      // run test
-      const firoChain = await testUtils.generateChainObject(network);
-      const result = await firoChain.isTxValid(paymentTx);
-
-      // check returned value
-      expect(result).toEqual({
-        isValid: true,
-        details: undefined,
-      });
-      // Should be called twice - once for each input
-      expect(getBoxStatusSpy).toHaveBeenCalledTimes(2);
-      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
-        1,
-        testData.transaction2Input0BoxId,
-      );
-      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
-        2,
-        testData.transaction2Input1BoxId,
-      );
-    });
-
-    /**
-     * @target FiroChain.isTxValid should return false when at least one input
-     * is spent
-     * @dependencies
-     * @scenario
-     * - mock PaymentTransaction
-     * - mock a network object to return as spent for the first input
+     * - mock `checkInputsValidity` to return valid
      * - run test
      * - check returned value
      * - check if function got called
      * @expected
-     * - it should return false and as expected invalidation
+     * - it should return true with no details
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return false when at least one input is spent', async () => {
+    it('should return true when all inputs are valid', async () => {
       // mock PaymentTransaction
       const paymentTx = FiroTransaction.fromJson(
         testData.transaction2PaymentTransaction,
       );
 
-      // mock network validation - return spent for the first input
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.Spent);
+      // mock `checkInputsValidity`
+      const firoChain = await testUtils.generateChainObject(network);
+      const inputsValidity = { isValid: true, details: undefined };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(firoChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
 
       // run test
-      const firoChain = await testUtils.generateChainObject(network);
       const result = await firoChain.isTxValid(paymentTx);
 
       // check returned value
-      expect(result).toEqual({
-        isValid: false,
-        details: {
-          reason: expect.any(String),
-          unexpected: false,
-        },
-      });
-      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
-        testData.transaction2Input0BoxId,
+      expect(result).toEqual(inputsValidity);
+
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        [testData.transaction2Input0BoxId, testData.transaction2Input1BoxId],
       );
     });
 
     /**
-     * @target FiroChain.isTxValid should return false when at least one input
-     * is invalid
+     * @target FiroChain.isTxValid should return false when inputs are not valid
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as invalid for the first input
+     * - mock `checkInputsValidity` to return invalid
      * - run test
      * - check returned value
      * - check if function got called
      * @expected
-     * - it should return false and as expected invalidation
+     * - it should return the mocked invalidation
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return false when at least one input is invalid', async () => {
+    it('should return false when inputs are not valid', async () => {
       // mock PaymentTransaction
       const paymentTx = FiroTransaction.fromJson(
         testData.transaction2PaymentTransaction,
       );
 
-      // mock network validation - return invalid for the first input
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.Invalid);
-
-      // run test
+      // mock `checkInputsValidity`
       const firoChain = await testUtils.generateChainObject(network);
-      const result = await firoChain.isTxValid(paymentTx);
-
-      // check returned value
-      expect(result).toEqual({
+      const inputsValidity = {
         isValid: false,
-        details: {
-          reason: expect.any(String),
-          unexpected: false,
-        },
-      });
-      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
-        testData.transaction2Input0BoxId,
-      );
-    });
-
-    /**
-     * @target FiroChain.isTxValid should return true when inputs are not found
-     * @dependencies
-     * @scenario
-     * - mock PaymentTransaction
-     * - mock network unspent box validation
-     * - run test
-     * - check returned value
-     * @expected
-     * - it should return true
-     */
-    it('should return true when inputs are not found', async () => {
-      // mock PaymentTransaction
-      const paymentTx = FiroTransaction.fromJson(
-        testData.transaction2PaymentTransaction,
-      );
-
-      // mock network validation
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
+        details: { reason: 'test reason', unexpected: false },
+      };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(firoChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
 
       // run test
-      const firoChain = await testUtils.generateChainObject(network);
       const result = await firoChain.isTxValid(paymentTx);
 
       // check returned value
-      expect(result).toEqual({
-        isValid: true,
-        details: undefined,
-      });
-      // Should be called twice - once for each input
-      expect(getBoxStatusSpy).toHaveBeenCalledTimes(2);
-      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
-        1,
-        testData.transaction2Input0BoxId,
-      );
-      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
-        2,
-        testData.transaction2Input1BoxId,
+      expect(result).toEqual(inputsValidity);
+
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        [testData.transaction2Input0BoxId, testData.transaction2Input1BoxId],
       );
     });
   });

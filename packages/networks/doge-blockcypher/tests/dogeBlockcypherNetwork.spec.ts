@@ -477,6 +477,7 @@ describe('DogeBlockcypherNetwork', () => {
      * @dependencies
      * @scenario
      * - mock axios to return tx outspends
+     * - mock axios to return confirmed spending tx
      * - run test with spent box index
      * - check returned value
      * @expected
@@ -484,11 +485,61 @@ describe('DogeBlockcypherNetwork', () => {
      */
     it('should return spent when box is spent', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGet(testData.txResponse);
 
       const boxId = `${testData.txId}.${2}`;
       const result = await network.getBoxStatus(boxId);
 
       expect(result).toEqual(BoxStatus.Spent);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return unspent when
+     * box is spent only in mempool
+     * @dependencies
+     * @scenario
+     * - mock axios to return tx outspends
+     * - mock axios to return unconfirmed spending tx
+     * - run test with spent box index
+     * - check returned value
+     * @expected
+     * - it should be unspent
+     */
+    it('should return unspent when box is spent only in mempool', async () => {
+      mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGet(testData.unconfirmedTxResponse);
+
+      const boxId = `${testData.txId}.${2}`;
+      const result = await network.getBoxStatus(boxId);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return unspent when
+     * spending tx is not found
+     * @dependencies
+     * @scenario
+     * - mock axios to return tx outspends
+     * - mock axios to throw not found error for spending tx
+     * - run test with spent box index
+     * - check returned value
+     * @expected
+     * - it should be unspent
+     */
+    it('should return unspent when spending tx is not found', async () => {
+      mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGetToThrow({
+        response: {
+          status: 404,
+          data: 'TestResponse: Transaction not found',
+        },
+      });
+
+      const boxId = `${testData.txId}.${2}`;
+      const result = await network.getBoxStatus(boxId);
+
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**

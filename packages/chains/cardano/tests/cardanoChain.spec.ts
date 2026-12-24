@@ -4,7 +4,6 @@ import JsonBI from '@rosen-bridge/json-bigint';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TokenMap } from '@rosen-bridge/tokens';
 import {
-  BoxStatus,
   NotEnoughAssetsError,
   NotEnoughValidBoxesError,
   TransactionType,
@@ -1006,42 +1005,47 @@ describe('CardanoChain', () => {
     const network = new TestCardanoNetwork();
 
     /**
-     * @target CardanoChain.isTxValid should return true when
-     * all tx inputs are valid and ttl is less than current slot
+     * @target CardanoChain.isTxValid should return true when all inputs are valid and ttl is less than current slot
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction
      * - mock currentSlot of cardano network
-     * - call the function
+     * - mock `checkInputsValidity` to return valid
+     * - run test
      * - check returned value
+     * - check if function got called
      * @expected
      * - it should return true with no details
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return true when all tx inputs are valid and ttl is less than current slot', async () => {
+    it('should return true when all inputs are valid and ttl is less than current slot', async () => {
       // mock PaymentTransaction
-      const payment1 = CardanoTransaction.fromJson(
+      const paymentTx = CardanoTransaction.fromJson(
         TestData.transaction5PaymentTransaction,
       );
 
-      // mock a network object to return as valid for all inputs of a mocked transaction
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
-
       // mock get current slot of cardano network
-      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
-      currentSlotSpy.mockResolvedValue(100);
+      vi.spyOn(network, 'currentSlot').mockResolvedValue(100);
 
-      // call the function
+      // mock `checkInputsValidity`
       const cardanoChain = await TestUtils.generateChainObject(network);
-      const result = await cardanoChain.isTxValid(payment1);
+      const inputsValidity = { isValid: true, details: undefined };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(cardanoChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
+
+      // run test
+      const result = await cardanoChain.isTxValid(paymentTx);
 
       // check returned value
-      expect(result).toEqual({
-        isValid: true,
-        details: undefined,
-      });
+      expect(result).toEqual(inputsValidity);
+
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        TestData.transaction5InputIds,
+      );
     });
 
     /**
@@ -1080,131 +1084,50 @@ describe('CardanoChain', () => {
     });
 
     /**
-     * @target CardanoChain.isTxValid should return false when at least one input
-     * is spent
+     * @target CardanoChain.isTxValid should return false when inputs are not valid
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as unspent for all inputs of a mocked
-     *   transaction except for the first one (spent)
      * - mock currentSlot of cardano network
-     * - call the function
+     * - mock `checkInputsValidity` to return invalid
+     * - run test
      * - check returned value
+     * - check if function got called
      * @expected
-     * - it should return false and as expected invalidation
+     * - it should return the mocked invalidation
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return false when at least one input is spent', async () => {
+    it('should return false when inputs are not valid', async () => {
       // mock PaymentTransaction
-      const payment1 = CardanoTransaction.fromJson(
+      const paymentTx = CardanoTransaction.fromJson(
         TestData.transaction1PaymentTransaction,
       );
 
-      // mock a network object to return as unspent for all inputs of a mocked
-      //   transaction except for the first one (spent)
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy
-        .mockResolvedValueOnce(BoxStatus.Spent)
-        .mockResolvedValue(BoxStatus.Unspent);
-
       // mock get current slot of cardano network
-      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
-      currentSlotSpy.mockResolvedValue(100);
+      vi.spyOn(network, 'currentSlot').mockResolvedValue(100);
 
-      // call the function
+      // mock `checkInputsValidity`
       const cardanoChain = await TestUtils.generateChainObject(network);
-      const result = await cardanoChain.isTxValid(payment1);
-
-      // check returned value
-      expect(result).toEqual({
+      const inputsValidity = {
         isValid: false,
-        details: {
-          reason: expect.any(String),
-          unexpected: false,
-        },
-      });
-    });
+        details: { reason: 'test reason', unexpected: false },
+      };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(cardanoChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
 
-    /**
-     * @target CardanoChain.isTxValid should return false when at least one input
-     * is invalid
-     * @dependencies
-     * @scenario
-     * - mock PaymentTransaction
-     * - mock a network object to return as unspent for all inputs of a mocked
-     *   transaction except for the first one (invalid)
-     * - mock currentSlot of cardano network
-     * - call the function
-     * - check returned value
-     * @expected
-     * - it should return false and as expected invalidation
-     */
-    it('should return false when at least one input is invalid', async () => {
-      // mock PaymentTransaction
-      const payment1 = CardanoTransaction.fromJson(
-        TestData.transaction1PaymentTransaction,
-      );
-
-      // mock a network object to return as unspent for all inputs of a mocked
-      //   transaction except for the first one (invalid)
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy
-        .mockResolvedValueOnce(BoxStatus.Invalid)
-        .mockResolvedValue(BoxStatus.Unspent);
-
-      // mock get current slot of cardano network
-      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
-      currentSlotSpy.mockResolvedValue(100);
-
-      // call the function
-      const cardanoChain = await TestUtils.generateChainObject(network);
-      const result = await cardanoChain.isTxValid(payment1);
+      // run test
+      const result = await cardanoChain.isTxValid(paymentTx);
 
       // check returned value
-      expect(result).toEqual({
-        isValid: false,
-        details: {
-          reason: expect.any(String),
-          unexpected: false,
-        },
-      });
-    });
+      expect(result).toEqual(inputsValidity);
 
-    /**
-     * @target CardanoChain.isTxValid should return true when inputs are not found
-     * @dependencies
-     * @scenario
-     * - mock PaymentTransaction
-     * - mock a network object to return as not found for all inputs of a mocked
-     *   transaction
-     * - mock currentSlot of cardano network
-     * - call the function
-     * - check returned value
-     * @expected
-     * - it should return true with no details
-     */
-    it('should return true when inputs are not found', async () => {
-      // mock PaymentTransaction
-      const payment1 = CardanoTransaction.fromJson(
-        TestData.transaction5PaymentTransaction,
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        TestData.transaction1InputIds,
       );
-
-      // mock a network object to return as not found for all inputs of a mocked transaction
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
-
-      // mock get current slot of cardano network
-      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
-      currentSlotSpy.mockResolvedValue(100);
-
-      // call the function
-      const cardanoChain = await TestUtils.generateChainObject(network);
-      const result = await cardanoChain.isTxValid(payment1);
-
-      // check returned value
-      expect(result).toEqual({
-        isValid: true,
-        details: undefined,
-      });
     });
 
     /**
@@ -1213,9 +1136,8 @@ describe('CardanoChain', () => {
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction
      * - mock currentSlot of cardano network
+     * - mock `checkInputsValidity` to return valid
      * - call the function
      * - check returned value
      * @expected
@@ -1227,16 +1149,19 @@ describe('CardanoChain', () => {
         TestData.transaction6PaymentTransaction,
       );
 
-      // mock a network object to return as valid for all inputs of a mocked transaction
-      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
-      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
-
       // mock get current slot of cardano network
       const currentSlotSpy = vi.spyOn(network, 'currentSlot');
       currentSlotSpy.mockResolvedValue(100);
 
-      // call the function
+      // mock `checkInputsValidity` to return valid
       const cardanoChain = await TestUtils.generateChainObject(network);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      vi.spyOn(cardanoChain as any, 'checkInputsValidity').mockResolvedValue({
+        isValid: true,
+        details: undefined,
+      });
+
+      // call the function
       const result = await cardanoChain.isTxValid(payment1);
 
       // check returned value

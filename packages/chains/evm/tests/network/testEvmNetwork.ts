@@ -37,11 +37,6 @@ class TestEvmNetwork extends AbstractEvmNetwork {
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = (boxId: string): Promise<boolean> => {
-    throw Error('Not mocked');
-  };
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   getTxConfirmation = (txId: string): Promise<number> => {
     throw Error('Not mocked');
   };

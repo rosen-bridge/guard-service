@@ -389,46 +389,55 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
    */
   getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
-    return this.client
-      .get<BlockCypherTx>(`/v1/doge/main/txs/${txId}?limit=5000`)
-      .then((res) => {
-        this.logger.debug(
-          `requested 'tx' for txId [${txId}]. res: ${JsonBigInt.stringify(
-            res.data,
-          )}`,
+    let tx: BlockCypherTx;
+    try {
+      const res = await this.client.get<BlockCypherTx>(
+        `/v1/doge/main/txs/${txId}?limit=5000`,
+      );
+      this.logger.debug(
+        `requested 'tx' for txId [${txId}]. res: ${JsonBigInt.stringify(
+          res.data,
+        )}`,
+      );
+      tx = res.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (e: any) {
+      const baseError = `Failed to check box [${boxId}] from BlockCypher: `;
+      if (e.response && e.response.status === 404) {
+        this.logger.debug(`Transaction [${txId}] is not found`);
+        return BoxStatus.NotFound;
+      } else if (e.response) {
+        throw new FailedError(
+          baseError + JsonBigInt.stringify(e.response.data),
         );
-        const tx = res.data;
-        if (parseInt(index) >= tx.outputs.length) {
-          this.logger.debug(
-            `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
-          );
-          return BoxStatus.Invalid;
-        }
-        const output = tx.outputs[parseInt(index)];
-        if (output.spent_by) {
-          this.logger.debug(
-            `box [${boxId}] is spent in tx [${output.spent_by}]`,
-          );
-          return BoxStatus.Spent;
-        }
-        this.logger.debug(`box [${boxId}] is unspent`);
-        return BoxStatus.Unspent;
-      })
-      .catch((e) => {
-        const baseError = `Failed to check box [${boxId}] from BlockCypher: `;
-        if (e.response && e.response.status === 404) {
-          this.logger.debug(`Transaction [${txId}] is not found`);
-          return BoxStatus.NotFound;
-        } else if (e.response) {
-          throw new FailedError(
-            baseError + JsonBigInt.stringify(e.response.data),
-          );
-        } else if (e.request) {
-          throw new NetworkError(baseError + e.message);
-        } else {
-          throw new UnexpectedApiError(baseError + e.message);
-        }
-      });
+      } else if (e.request) {
+        throw new NetworkError(baseError + e.message);
+      } else {
+        throw new UnexpectedApiError(baseError + e.message);
+      }
+    }
+
+    if (parseInt(index) >= tx.outputs.length) {
+      this.logger.debug(
+        `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
+      );
+      return BoxStatus.Invalid;
+    }
+    const spentBy = tx.outputs[parseInt(index)].spent_by;
+    if (!spentBy) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
+    // `spent_by` is also set when the spending transaction is in mempool
+    const spentTxConfirmation = await this.getTxConfirmation(spentBy);
+    if (spentTxConfirmation <= 0) {
+      this.logger.debug(
+        `box [${boxId}] is unspent: spending tx [${spentBy}] is not confirmed`,
+      );
+      return BoxStatus.Unspent;
+    }
+    this.logger.debug(`box [${boxId}] is spent in tx [${spentBy}]`);
+    return BoxStatus.Spent;
   };
 
   /**
