@@ -2,6 +2,8 @@ import { ErgoBox, ErgoStateContext, Transaction } from 'ergo-lib-wasm-nodejs';
 import { describe, expect, it, vi } from 'vitest';
 
 import JsonBigInt from '@rosen-bridge/json-bigint';
+import { BoxStatus } from '@rosen-chains/abstract-chain';
+import ergoNodeClientFactory from '@rosen-clients/ergo-node';
 
 import ErgoNodeNetwork from '../lib/ergoNodeNetwork';
 import {
@@ -523,37 +525,35 @@ describe('ErgoNodeNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `ErgoNodeNetwork.isBoxUnspentAndValid` should check if box is
-     * unspent and valid
+     * @target `ErgoNodeNetwork.getBoxStatus` should return unspent
+     * when box is unspent
      * @dependencies
      * @scenario
      * - mock `getIndexedBoxById` of ergo node client
      * @expected
-     * - should return true
+     * - should return unspent
      */
-    it('should check if box is unspent and valid', async () => {
+    it('should return unspent when box is unspent', async () => {
       mockIndexedBoxById();
       const network = getNetwork();
 
-      const actualIsValid = await network.isBoxUnspentAndValid(
-        testAddressBoxes[0].boxId,
-      );
+      const result = await network.getBoxStatus(testAddressBoxes[0].boxId);
 
-      expect(actualIsValid).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `ErgoNodeNetwork.isBoxUnspentAndValid` should return `false` if
+     * @target `ErgoNodeNetwork.getBoxStatus` should return not found if
      * box is not found in the blockchain
      * @dependencies
      * @scenario
      * - mock `getIndexedBoxById` of ergo node client to reject with a 404 error
      * @expected
-     * - should return false
+     * - should return not found
      */
-    it('should return `false` if box is not found in the blockchain', async () => {
+    it('should return not found if box is not found in the blockchain', async () => {
       mockApiToThrow('getIndexedBoxById', {
         response: {
           status: 404,
@@ -561,11 +561,32 @@ describe('ErgoNodeNetwork', () => {
       });
       const network = getNetwork();
 
-      const actualIsValid = await network.isBoxUnspentAndValid(
-        testAddressBoxes[0].boxId,
-      );
+      const result = await network.getBoxStatus(testAddressBoxes[0].boxId);
 
-      expect(actualIsValid).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `ErgoNodeNetwork.getBoxStatus` should return spent when box is
+     * spent
+     * @dependencies
+     * @scenario
+     * - mock `getIndexedBoxById` of ergo node client to return a spent box
+     * @expected
+     * - should return spent
+     */
+    it('should return spent when box is spent', async () => {
+      vi.mocked(ergoNodeClientFactory).mockReturnValueOnce({
+        getIndexedBoxById: async () => ({
+          ...testAddressBoxes[0],
+          spentTransactionId: 'spending-tx-id',
+        }),
+      } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+      const network = getNetwork();
+
+      const result = await network.getBoxStatus(testAddressBoxes[0].boxId);
+
+      expect(result).toEqual(BoxStatus.Spent);
     });
   });
 

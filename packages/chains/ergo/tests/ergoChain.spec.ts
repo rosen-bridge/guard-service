@@ -4,6 +4,7 @@ import { TokenMap } from '@rosen-bridge/tokens';
 import {
   BlockInfo,
   BoxInfo,
+  BoxStatus,
   ImpossibleBehavior,
   NotEnoughAssetsError,
   NotEnoughValidBoxesError,
@@ -1575,13 +1576,13 @@ describe('ErgoChain', () => {
      * - check if function got called
      * @expected
      * - it should return true with no details
-     * - `isBoxUnspentAndValid` should have been called for all inputs
+     * - `getBoxStatus` should have been called for all inputs
      */
     it('should return true when all inputs are valid', async () => {
       // mock a network object to return as valid for all inputs of a mocked transaction
       const network = new TestErgoNetwork();
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
 
       // mock PaymentTransaction
       const paymentTx = new ErgoTransaction(
@@ -1606,15 +1607,15 @@ describe('ErgoChain', () => {
       });
 
       // check if function got called
-      expect(isBoxUnspentAndValidSpy).toHaveBeenNthCalledWith(
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
         1,
         transactionTestData.transaction0InputIds[0],
       );
-      expect(isBoxUnspentAndValidSpy).toHaveBeenNthCalledWith(
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
         2,
         transactionTestData.transaction0InputIds[1],
       );
-      expect(isBoxUnspentAndValidSpy).toHaveBeenNthCalledWith(
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
         3,
         transactionTestData.transaction0InputIds[2],
       );
@@ -1622,26 +1623,26 @@ describe('ErgoChain', () => {
 
     /**
      * @target ErgoChain.isTxValid should return false when at least one input
-     * is invalid
+     * is spent
      * @dependencies
      * @scenario
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction except for the first one
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (spent)
      * - mock PaymentTransaction
      * - run test
      * - check returned value
      * - check if function got called
      * @expected
      * - it should return false and as expected invalidation
-     * - `isBoxUnspentAndValid` should have been called only for the first box
+     * - `getBoxStatus` should have been called only for the first box
      */
-    it('should return false when at least one input is invalid', async () => {
-      // mock a network object to return as valid for all inputs of a mocked transaction except for the first one
+    it('should return false when at least one input is spent', async () => {
+      // mock a network object to return as unspent for all inputs of a mocked transaction except for the first one (spent)
       const network = new TestErgoNetwork();
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy
-        .mockResolvedValueOnce(false)
-        .mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValueOnce(BoxStatus.Spent)
+        .mockResolvedValue(BoxStatus.Unspent);
 
       // mock PaymentTransaction
       const paymentTx = new ErgoTransaction(
@@ -1669,8 +1670,119 @@ describe('ErgoChain', () => {
       });
 
       // check if function got called
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
         transactionTestData.transaction0InputIds[0],
+      );
+    });
+
+    /**
+     * @target ErgoChain.isTxValid should return false when at least one input
+     * is invalid
+     * @dependencies
+     * @scenario
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (invalid)
+     * - mock PaymentTransaction
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return false and as expected invalidation
+     * - `getBoxStatus` should have been called only for the first box
+     */
+    it('should return false when at least one input is invalid', async () => {
+      // mock a network object to return as unspent for all inputs of a mocked transaction except for the first one (invalid)
+      const network = new TestErgoNetwork();
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValueOnce(BoxStatus.Invalid)
+        .mockResolvedValue(BoxStatus.Unspent);
+
+      // mock PaymentTransaction
+      const paymentTx = new ErgoTransaction(
+        'txId',
+        'eventId',
+        ergoTestUtils
+          .toTransaction(transactionTestData.transaction0)
+          .sigma_serialize_bytes(),
+        TransactionType.payment,
+        [],
+        [],
+      );
+
+      // run test
+      const ergoChain = ergoTestUtils.generateChainObject(network);
+      const result = await ergoChain.isTxValid(paymentTx);
+
+      // check returned value
+      expect(result).toEqual({
+        isValid: false,
+        details: {
+          reason: expect.any(String),
+          unexpected: false,
+        },
+      });
+
+      // check if function got called
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
+        transactionTestData.transaction0InputIds[0],
+      );
+    });
+
+    /**
+     * @target ErgoChain.isTxValid should return true when inputs are not found
+     * @dependencies
+     * @scenario
+     * - mock a network object to return as not found for all inputs of a mocked
+     *   transaction
+     * - mock PaymentTransaction
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return true with no details
+     * - `getBoxStatus` should have been called for all inputs
+     */
+    it('should return true when inputs are not found', async () => {
+      // mock a network object to return as not found for all inputs of a mocked transaction
+      const network = new TestErgoNetwork();
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
+
+      // mock PaymentTransaction
+      const paymentTx = new ErgoTransaction(
+        'txId',
+        'eventId',
+        ergoTestUtils
+          .toTransaction(transactionTestData.transaction0)
+          .sigma_serialize_bytes(),
+        TransactionType.payment,
+        [],
+        [],
+      );
+
+      // run test
+      const ergoChain = ergoTestUtils.generateChainObject(network);
+      const result = await ergoChain.isTxValid(paymentTx);
+
+      // check returned value
+      expect(result).toEqual({
+        isValid: true,
+        details: undefined,
+      });
+
+      // check if function got called
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
+        1,
+        transactionTestData.transaction0InputIds[0],
+      );
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
+        2,
+        transactionTestData.transaction0InputIds[1],
+      );
+      expect(getBoxStatusSpy).toHaveBeenNthCalledWith(
+        3,
+        transactionTestData.transaction0InputIds[2],
       );
     });
   });

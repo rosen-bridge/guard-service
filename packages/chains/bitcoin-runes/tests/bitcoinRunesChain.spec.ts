@@ -4,6 +4,7 @@ import { address, Psbt, Transaction } from 'bitcoinjs-lib';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TokenMap } from '@rosen-bridge/tokens';
 import {
+  BoxStatus,
   ChainUtils,
   NotEnoughAssetsError,
   NotEnoughValidBoxesError,
@@ -1951,15 +1952,15 @@ describe('BitcoinRunesChain', () => {
      * - check if function got called
      * @expected
      * - it should return true with no details
-     * - `isBoxUnspentAndValidSpy` should have been called with tx input ids
+     * - `getBoxStatusSpy` should have been called with tx input ids
      */
     it('should return true when all tx inputs are valid', async () => {
       const payment1 = BitcoinRunesTransaction.fromJson(
         testData.transaction1PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
 
       const bitcoinRunesChain = await generateChainObject(network);
       const result = await bitcoinRunesChain.isTxValid(payment1);
@@ -1968,35 +1969,35 @@ describe('BitcoinRunesChain', () => {
         isValid: true,
         details: undefined,
       });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
         testData.transaction1Input0BoxId,
       );
     });
 
     /**
      * @target BitcoinRunesChain.isTxValid should return false
-     * when at least one input id is invalid
+     * when at least one input id is spent
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction except for the first one
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (spent)
      * - run test
      * - check returned value
      * - check if function got called
      * @expected
      * - it should return false and as expected invalidation
-     * - `isBoxUnspentAndValidSpy` should have been called with tx input ids
+     * - `getBoxStatusSpy` should have been called with tx input ids
      */
-    it('should return false when at least one input id is invalid', async () => {
+    it('should return false when at least one input id is spent', async () => {
       const payment1 = BitcoinRunesTransaction.fromJson(
         testData.transaction1PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy
-        .mockResolvedValue(true)
-        .mockResolvedValueOnce(false);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValue(BoxStatus.Unspent)
+        .mockResolvedValueOnce(BoxStatus.Spent);
 
       const bitcoinRunesChain = await generateChainObject(network);
       const result = await bitcoinRunesChain.isTxValid(payment1);
@@ -2008,7 +2009,81 @@ describe('BitcoinRunesChain', () => {
           unexpected: false,
         },
       });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
+        testData.transaction1Input0BoxId,
+      );
+    });
+
+    /**
+     * @target BitcoinRunesChain.isTxValid should return false
+     * when at least one input id is invalid
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (invalid)
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return false and as expected invalidation
+     * - `getBoxStatusSpy` should have been called with tx input ids
+     */
+    it('should return false when at least one input id is invalid', async () => {
+      const payment1 = BitcoinRunesTransaction.fromJson(
+        testData.transaction1PaymentTransaction,
+      );
+
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValue(BoxStatus.Unspent)
+        .mockResolvedValueOnce(BoxStatus.Invalid);
+
+      const bitcoinRunesChain = await generateChainObject(network);
+      const result = await bitcoinRunesChain.isTxValid(payment1);
+
+      expect(result).toEqual({
+        isValid: false,
+        details: {
+          reason: expect.any(String),
+          unexpected: false,
+        },
+      });
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
+        testData.transaction1Input0BoxId,
+      );
+    });
+
+    /**
+     * @target BitcoinRunesChain.isTxValid should return true when inputs are not found
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as not found for all inputs of a mocked
+     *   transaction
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return true with no details
+     * - `getBoxStatusSpy` should have been called with tx input ids
+     */
+    it('should return true when inputs are not found', async () => {
+      const payment1 = BitcoinRunesTransaction.fromJson(
+        testData.transaction1PaymentTransaction,
+      );
+
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
+
+      const bitcoinRunesChain = await generateChainObject(network);
+      const result = await bitcoinRunesChain.isTxValid(payment1);
+
+      expect(result).toEqual({
+        isValid: true,
+        details: undefined,
+      });
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
         testData.transaction1Input0BoxId,
       );
     });

@@ -486,25 +486,8 @@ class HandshakeChain extends AbstractUtxoChain<HandshakeTx, HandshakeUtxo> {
     signingStatus: SigningStatus = SigningStatus.Signed,
   ): Promise<ValidityStatus> => {
     const mtx = Serializer.deserialize(transaction.txBytes);
-    for (let i = 0; i < mtx.inputs.length; i++) {
-      const boxId = getInputBoxId(mtx.inputs[i]);
-      if (!(await this.network.isBoxUnspentAndValid(boxId))) {
-        this.logger.info(
-          `Tx [${transaction.txId}] is invalid due to spending invalid input box [${boxId}] at index [${i}]`,
-        );
-        return {
-          isValid: false,
-          details: {
-            reason: `input [${i}] is spent or invalid`,
-            unexpected: false,
-          },
-        };
-      }
-    }
-    return {
-      isValid: true,
-      details: undefined,
-    };
+    const boxIds = mtx.inputs.map((input) => getInputBoxId(input));
+    return await this.checkInputsValidity(transaction.txId, boxIds);
   };
 
   /**

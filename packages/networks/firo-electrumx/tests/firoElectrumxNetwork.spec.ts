@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { FailedError, UnexpectedApiError } from '@rosen-chains/abstract-chain';
+import {
+  BoxStatus,
+  FailedError,
+  UnexpectedApiError,
+} from '@rosen-chains/abstract-chain';
 
 import FiroElectrumXNetwork from '../lib/firoElectrumxNetwork';
 import {
@@ -202,18 +206,18 @@ describe('FiroElectrumXNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return true for unspent output
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return unspent for unspent output
      * @dependencies
      * - ElectrumXSocket
      * @scenario
      * - mock confirmed transaction and listunspent containing the box
      * @expected
-     * - it should return true
+     * - it should return unspent
      * - it should request listunspent with mempool excluded
      */
-    it('should return true for unspent output', async () => {
+    it('should return unspent for unspent output', async () => {
       setMockResponses([
         {
           hex: testData.txHex,
@@ -224,9 +228,9 @@ describe('FiroElectrumXNetwork', () => {
       ]);
 
       const network = createNetwork();
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
       expect(getMockRequests()[1]).toEqual({
         method: 'blockchain.scripthash.listunspent',
         params: [expect.any(String), false],
@@ -234,15 +238,15 @@ describe('FiroElectrumXNetwork', () => {
     });
 
     /**
-     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return false for spent output
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return spent for spent output
      * @dependencies
      * - ElectrumXSocket
      * @scenario
      * - mock confirmed transaction but listunspent not containing the box
      * @expected
-     * - it should return false
+     * - it should return spent
      */
-    it('should return false for spent output', async () => {
+    it('should return spent for spent output', async () => {
       setMockResponses([
         {
           hex: testData.txHex,
@@ -253,28 +257,28 @@ describe('FiroElectrumXNetwork', () => {
       ]);
 
       const network = createNetwork();
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return true for an output of an unconfirmed transaction
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return unspent for an output of an unconfirmed transaction
      * @dependencies
      * - ElectrumXSocket
      * @scenario
      * - mock verbose get to return an existing tx without confirmations
      * @expected
-     * - it should return true
+     * - it should return unspent
      * - it should not request listunspent
      */
-    it('should return true for an output of an unconfirmed transaction', async () => {
+    it('should return unspent for an output of an unconfirmed transaction', async () => {
       setMockResponses([{ hex: testData.txHex }]);
 
       const network = createNetwork();
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
       expect(getMockRequests()).toEqual([
         {
           method: 'blockchain.transaction.get',
@@ -284,16 +288,16 @@ describe('FiroElectrumXNetwork', () => {
     });
 
     /**
-     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return false for an output of a transaction in an orphaned block
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return not found for an output of a transaction in an orphaned block
      * @dependencies
      * - ElectrumXSocket
      * @scenario
      * - mock verbose get to return a tx with a blockhash and no confirmations
      * - mock listunspent not containing the box
      * @expected
-     * - it should return false
+     * - it should return not found
      */
-    it('should return false for an output of a transaction in an orphaned block', async () => {
+    it('should return not found for an output of a transaction in an orphaned block', async () => {
       setMockResponses([
         {
           hex: testData.txHex,
@@ -304,29 +308,47 @@ describe('FiroElectrumXNetwork', () => {
       ]);
 
       const network = createNetwork();
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
     });
 
     /**
-     * @target `FiroElectrumXNetwork.isBoxUnspentAndValid` should return false when tx doesn't exist
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return not found when tx doesn't exist
      * @dependencies
      * - ElectrumXSocket
      * @scenario
      * - mock ElectrumX to return error for non-existent tx
      * @expected
-     * - it should return false
+     * - it should return not found
      */
-    it("should return false when transaction doesn't exist", async () => {
+    it("should return not found when transaction doesn't exist", async () => {
       setMockResponses([
         { error: { message: 'No such transaction', code: -5 } },
       ]);
 
       const network = createNetwork();
-      const result = await network.isBoxUnspentAndValid(`nonexistent.0`);
+      const result = await network.getBoxStatus(`nonexistent.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `FiroElectrumXNetwork.getBoxStatus` should return invalid when tx has no such output
+     * @dependencies
+     * @scenario
+     * - mock verbose get to return an existing tx
+     * - run test with an out of range index
+     * @expected
+     * - it should return invalid
+     */
+    it('should return invalid when tx has no such output', async () => {
+      setMockResponses([{ hex: testData.txHex, confirmations: 1 }]);
+
+      const network = createNetwork();
+      const result = await network.getBoxStatus(`${testData.txId}.100`);
+
+      expect(result).toEqual(BoxStatus.Invalid);
     });
   });
 

@@ -1,6 +1,10 @@
 import { BitcoinRosenExtractor } from '@rosen-bridge/rosen-extractor';
 import { TokenMap } from '@rosen-bridge/tokens';
-import { BlockInfo, TokenDetail } from '@rosen-chains/abstract-chain';
+import {
+  BlockInfo,
+  BoxStatus,
+  TokenDetail,
+} from '@rosen-chains/abstract-chain';
 
 import { AbstractBitcoinNetwork, BitcoinTx, BitcoinUtxo } from '../../lib';
 
@@ -55,7 +59,7 @@ class TestBitcoinNetwork extends AbstractBitcoinNetwork {
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = (boxId: string): Promise<boolean> => {
+  getBoxStatus = (boxId: string): Promise<BoxStatus> => {
     throw Error('Not mocked');
   };
 

@@ -5,6 +5,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   TokenInfo,
@@ -40,7 +41,7 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
     DogeNetworkFunction.getTransaction,
     DogeNetworkFunction.submitTransaction,
     DogeNetworkFunction.getAddressBoxes,
-    DogeNetworkFunction.isBoxUnspentAndValid,
+    DogeNetworkFunction.getBoxStatus,
     DogeNetworkFunction.getUtxo,
     DogeNetworkFunction.getFeeRatio,
     DogeNetworkFunction.isTxInMempool,
@@ -382,11 +383,11 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
   };
 
   /**
-   * checks if a box is unspent and valid
-   * @param boxId the box id
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
     return this.client
       .get<BlockCypherTx>(`/v1/doge/main/txs/${txId}?limit=5000`)
@@ -398,16 +399,26 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
         );
         const tx = res.data;
         if (parseInt(index) >= tx.outputs.length) {
-          return false;
+          this.logger.debug(
+            `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
+          );
+          return BoxStatus.Invalid;
         }
         const output = tx.outputs[parseInt(index)];
-        return !output.spent_by;
+        if (output.spent_by) {
+          this.logger.debug(
+            `box [${boxId}] is spent in tx [${output.spent_by}]`,
+          );
+          return BoxStatus.Spent;
+        }
+        this.logger.debug(`box [${boxId}] is unspent`);
+        return BoxStatus.Unspent;
       })
       .catch((e) => {
         const baseError = `Failed to check box [${boxId}] from BlockCypher: `;
         if (e.response && e.response.status === 404) {
           this.logger.debug(`Transaction [${txId}] is not found`);
-          return false;
+          return BoxStatus.NotFound;
         } else if (e.response) {
           throw new FailedError(
             baseError + JsonBigInt.stringify(e.response.data),

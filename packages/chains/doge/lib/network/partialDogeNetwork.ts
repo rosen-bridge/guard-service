@@ -1,7 +1,11 @@
 import { Psbt } from 'bitcoinjs-lib';
 
 import { AbstractLogger } from '@rosen-bridge/abstract-logger';
-import { AssetBalance, BlockInfo } from '@rosen-chains/abstract-chain';
+import {
+  AssetBalance,
+  BlockInfo,
+  BoxStatus,
+} from '@rosen-chains/abstract-chain';
 
 import { DogeTx, DogeUtxo } from '../types';
 import { DogeNetworkFunction } from '../types';
@@ -84,8 +88,8 @@ abstract class PartialDogeNetwork extends AbstractDogeNetwork {
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
-    return this.notImplemented(DogeNetworkFunction.isBoxUnspentAndValid);
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
+    return this.notImplemented(DogeNetworkFunction.getBoxStatus);
   };
 
   // AbstractDogeNetwork functions

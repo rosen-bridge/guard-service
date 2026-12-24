@@ -6,6 +6,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   UnexpectedApiError,
@@ -270,22 +271,66 @@ export class HandshakeRpcNetwork extends AbstractHandshakeNetwork {
   };
 
   /**
-   * checks if a box is unspent and valid
-   * @param boxId the box id
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * Note: `gettxout` returns null for spent, mempool and unknown outputs, so
+   * the transaction itself is requested to distinguish them
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, outputIndexStr] = boxId.split('.');
     const outputIndex = parseInt(outputIndexStr);
+    const baseError = `Failed to get status of box [${boxId}] from Handshake RPC: `;
 
     const utxo = await this.callRpc<HandshakeRpcTxOutput | null>(
       'gettxout',
       [txId, outputIndex, false], // txid, n, include_mempool
-      `Failed to check if box [${boxId}] is unspent from Handshake RPC: `,
+      baseError,
     );
+    if (utxo) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
 
-    // hsd returns null when the output is spent or its transaction is unknown
-    return utxo !== null;
+    let tx: HandshakeRpcTransaction;
+    try {
+      tx = await this.callRpc<HandshakeRpcTransaction>(
+        'getrawtransaction',
+        [txId, true],
+        baseError,
+      );
+    } catch (e) {
+      // hsd reports an unknown transaction as a misc error, which is also what
+      // a node without a transaction index reports for every transaction
+      if (e instanceof HandshakeRpcError && e.code === RPC_MISC_ERROR) {
+        this.logger.debug(`Transaction [${txId}] is not found: ${e.message}`);
+        return BoxStatus.NotFound;
+      }
+      throw e;
+    }
+
+    if (outputIndex >= tx.vout.length) {
+      this.logger.debug(
+        `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${outputIndex}]`,
+      );
+      return BoxStatus.Invalid;
+    }
+    // an output of a mempool transaction cannot be spent in a mined block yet
+    if (!tx.blockhash) {
+      this.logger.debug(
+        `box [${boxId}] is unspent: Transaction [${txId}] is in mempool`,
+      );
+      return BoxStatus.Unspent;
+    }
+    // a transaction of an orphaned block has no confirmations but has a blockhash
+    if ((tx.confirmations ?? 0) <= 0) {
+      this.logger.debug(
+        `box [${boxId}] is not found: Transaction [${txId}] is in an orphaned block`,
+      );
+      return BoxStatus.NotFound;
+    }
+    this.logger.debug(`box [${boxId}] is spent`);
+    return BoxStatus.Spent;
   };
 
   /**

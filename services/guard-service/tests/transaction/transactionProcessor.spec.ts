@@ -1250,11 +1250,13 @@ describe('TransactionProcessor', () => {
      *   - mock `isTxInMempool`
      *   - mock `isTxValid`
      *   - mock `submitTransaction`
+     *   - mock `getHeight`
      * - run test (call `processTransactions`)
      * - check if function got called
      * - check tx in database
      * @expected
-     * - `signTransaction` should got called
+     * - `submitTransaction` should got called
+     * - tx lastCheck should be updated to current height
      */
     it('should resubmit the transaction when not found but still valid', async () => {
       // mock event and transaction and insert into db
@@ -1298,6 +1300,15 @@ describe('TransactionProcessor', () => {
         true,
       );
 
+      // mock `getHeight`
+      const mockedCurrentHeight = 105;
+      ChainHandlerMock.mockChainFunction(
+        chain,
+        'getHeight',
+        mockedCurrentHeight,
+        true,
+      );
+
       // run test
       await TransactionProcessor.processTransactions();
 
@@ -1305,6 +1316,12 @@ describe('TransactionProcessor', () => {
       expect(
         ChainHandlerMock.getChainMockedFunction(chain, 'submitTransaction'),
       ).toHaveBeenCalledOnce();
+
+      // tx lastCheck should be updated
+      const dbTxs = await DatabaseActionMock.allTxRecords();
+      expect(dbTxs.map((tx) => [tx.txId, tx.status, tx.lastCheck])).toEqual([
+        [tx.txId, TransactionStatus.sent, mockedCurrentHeight],
+      ]);
     });
 
     /**

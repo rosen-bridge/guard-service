@@ -1,3 +1,5 @@
+import { BoxStatus } from '@rosen-chains/abstract-chain';
+
 import { AbstractHandshakeNetwork, HandshakeUtxo } from '../../lib';
 
 class TestHandshakeNetwork extends AbstractHandshakeNetwork {
@@ -16,7 +18,7 @@ class TestHandshakeNetwork extends AbstractHandshakeNetwork {
   getMempoolTxIds = this.notImplemented;
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = (boxId: string): Promise<boolean> => {
+  getBoxStatus = (boxId: string): Promise<BoxStatus> => {
     throw Error('Not mocked');
   };
 

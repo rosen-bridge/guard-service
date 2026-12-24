@@ -215,7 +215,7 @@ Required functions that are only needed in UTxO-based chains are as follows:
   - **@param** `offset`
   - **@param** `limit`
   - **@returns** list of serialized string of the boxes
-- `isBoxUnspentAndValid`
-  - checks if a box is still unspent and valid
+- `getBoxStatus`
+  - gets the status of a box (should throw if the status cannot be determined)
   - **@param** `boxId` the box id
-  - **@returns** true if the box is unspent and valid
+  - **@returns** `Unspent` if the box exists and is not spent in a mined block, `Spent` if it is spent, `Invalid` if its transaction exists but has no such output, `NotFound` if it is unknown to the network

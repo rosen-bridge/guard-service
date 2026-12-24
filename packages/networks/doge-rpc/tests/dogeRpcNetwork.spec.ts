@@ -1,6 +1,10 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
-import { FailedError, NetworkError } from '@rosen-chains/abstract-chain';
+import {
+  BoxStatus,
+  FailedError,
+  NetworkError,
+} from '@rosen-chains/abstract-chain';
 
 import DogeRpcNetwork from '../lib/dogeRpcNetwork';
 import { resetAxiosMock, axiosInstance } from './mocked/rateLimitedAxios.mock';
@@ -205,87 +209,179 @@ describe('DogeRpcNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `DogeRpcNetwork.isBoxUnspentAndValid` should return true for unspent output
+     * mocks the next RPC call to resolve with given result and error
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mockRpc = (result: any, error: any = null) =>
+      axiosInstance.post.mockImplementationOnce((url, data) =>
+        Promise.resolve({ data: { result, error, id: data.id } }),
+      );
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should return unspent when box is unspent
      * @dependencies
      * @scenario
-     * - mock axios to return UTXO data
+     * - mock `gettxout` to return the output
      * - run test
-     * - check returned value
      * @expected
-     * - it should return true
+     * - it should return unspent
      */
-    it('should return true for unspent output', async () => {
-      axiosInstance.post.mockImplementation((url, data) => {
-        const { id } = data;
-        return Promise.resolve({
-          data: {
-            ...testData.txOutResponse,
-            id: id,
-          },
-        });
-      });
+    it('return unspent when box is unspent', async () => {
+      mockRpc(testData.txOutResponse.result);
 
       const network = new DogeRpcNetwork(URL);
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `DogeRpcNetwork.isBoxUnspentAndValid` should return false for spent output
+     * @target `DogeRpcNetwork.getBoxStatus` should return spent when tx is mined and output is not in the utxo set
      * @dependencies
      * @scenario
-     * - mock axios to return null for spent output
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
      * - run test
-     * - check returned value
      * @expected
-     * - it should return false
+     * - it should return spent
      */
-    it('should return false for spent output', async () => {
-      axiosInstance.post.mockImplementation((url, data) => {
-        return Promise.resolve({
-          data: {
-            result: null,
-            error: null,
-            id: data.id,
-          },
-        });
-      });
+    it('return spent when tx is mined and output is not in the utxo set', async () => {
+      mockRpc(null);
+      mockRpc(testData.txResponse.result);
 
       const network = new DogeRpcNetwork(URL);
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `DogeRpcNetwork.isBoxUnspentAndValid` should return false when transaction doesn't exist
+     * @target `DogeRpcNetwork.getBoxStatus` should return invalid when tx has no such output
      * @dependencies
      * @scenario
-     * - mock axios to throw error with code -5 (no such transaction)
-     * - run test
-     * - check returned value
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
+     * - run test with an out of range index
      * @expected
-     * - it should return false
+     * - it should return invalid
      */
-    it("should return false when transaction doesn't exist", async () => {
+    it('return invalid when tx has no such output', async () => {
+      mockRpc(null);
+      mockRpc(testData.txResponse.result);
+
+      const network = new DogeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.100`);
+
+      expect(result).toEqual(BoxStatus.Invalid);
+    });
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should return unspent when tx is in mempool
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx without block
+     * - run test
+     * @expected
+     * - it should return unspent
+     */
+    it('return unspent when tx is in mempool', async () => {
+      mockRpc(null);
+      mockRpc({
+        ...testData.txResponse.result,
+        blockhash: undefined,
+        confirmations: undefined,
+      });
+
+      const network = new DogeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should return not found when tx is in an orphaned block
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx with a block and no confirmations
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is in an orphaned block', async () => {
+      mockRpc(null);
+      mockRpc({ ...testData.txResponse.result, confirmations: 0 });
+
+      const network = new DogeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should return not found when tx is unknown and error is in the body of a successful response
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -5
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is unknown and error is in the body of a successful response', async () => {
+      mockRpc(null);
+      mockRpc(null, { code: -5, message: 'test error' });
+
+      const network = new DogeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should return not found when tx is unknown and response is failed
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to reject with error code -5
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is unknown and response is failed', async () => {
+      mockRpc(null);
       axiosInstance.post.mockRejectedValueOnce({
-        response: {
-          data: {
-            error: {
-              code: -5,
-              message: 'No such transaction',
-            },
-          },
-        },
+        response: { data: { error: { code: -5, message: 'test error' } } },
       });
 
       const network = new DogeRpcNetwork(URL);
-      const result = await network.isBoxUnspentAndValid(`${testData.txId}.0`);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `DogeRpcNetwork.getBoxStatus` should throw error when tx request fails with another RPC error
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -32603
+     * - run test
+     * @expected
+     * - it should throw FailedError
+     */
+    it('throw error when tx request fails with another RPC error', async () => {
+      mockRpc(null);
+      mockRpc(null, { code: -32603, message: 'test error' });
+
+      const network = new DogeRpcNetwork(URL);
+
+      await expect(network.getBoxStatus(`${testData.txId}.0`)).rejects.toThrow(
+        FailedError,
+      );
     });
   });
 

@@ -4,10 +4,11 @@ import all from 'it-all';
 import { AbstractLogger } from '@rosen-bridge/abstract-logger';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
+  BoxStatus,
   FailedError,
   TokenDetail,
-  UNKNOWN_TOKEN,
   UnexpectedApiError,
+  UNKNOWN_TOKEN,
 } from '@rosen-chains/abstract-chain';
 import { AbstractErgoNetwork } from '@rosen-chains/ergo';
 import ergoExplorerClientFactory, {
@@ -484,10 +485,11 @@ class ErgoExplorerNetwork extends AbstractErgoNetwork {
   };
 
   /**
-   * check if a box is unspent and valid (that is, exists in the blockchain)
-   * @param boxId
+   * gets the status of a box
+   * @param boxId the box id
+   * @returns the box status
    */
-  public isBoxUnspentAndValid = async (boxId: string) => {
+  public getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     try {
       const box = await this.client.v1.getApiV1BoxesP1(boxId);
       this.logger.debug(
@@ -496,17 +498,21 @@ class ErgoExplorerNetwork extends AbstractErgoNetwork {
         )}`,
       );
 
-      return !box.spentTransactionId;
+      if (box.spentTransactionId) {
+        this.logger.debug(
+          `box [${boxId}] is spent in tx [${box.spentTransactionId}]`,
+        );
+        return BoxStatus.Spent;
+      }
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
     } catch (error) {
-      const baseError =
-        'Failed to check if box is unspent and valid using Ergo Explorer:';
+      const baseError = 'Failed to get box status using Ergo Explorer:';
       return handleApiError(error, baseError, {
         handleRespondedState: (error) => {
           if (error.response.status === 404) {
-            this.logger.debug(
-              `box [${boxId}] not found in Ergo Explorer, returning false`,
-            );
-            return false;
+            this.logger.debug(`box [${boxId}] not found in Ergo Explorer`);
+            return BoxStatus.NotFound;
           }
           throw new FailedError(
             `${baseError} [${error.response.status}] ${JsonBigInt.stringify(error.response.data)}`,

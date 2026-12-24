@@ -1,6 +1,7 @@
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TokenMap } from '@rosen-bridge/tokens';
 import {
+  BoxStatus,
   ChainUtils,
   EcdsaSignMediator,
   NotEnoughAssetsError,
@@ -592,15 +593,15 @@ describe('HandshakeChain', () => {
      * - check if function got called
      * @expected
      * - it should return true with no details
-     * - `isBoxUnspentAndValidSpy` should have been called with tx input ids
+     * - `getBoxStatusSpy` should have been called with tx input ids
      */
     it('should return true when all tx inputs are valid', async () => {
       const payment1 = HandshakeTransaction.fromJson(
         testData.transaction0PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
 
       const handshakeChain = await testUtils.generateChainObject(network);
       const result = await handshakeChain.isTxValid(payment1);
@@ -609,7 +610,42 @@ describe('HandshakeChain', () => {
         isValid: true,
         details: undefined,
       });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
+        testData.transaction0Input0BoxId,
+      );
+    });
+
+    /**
+     * @target HandshakeChain.isTxValid should return false when at least one input
+     * is spent
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as spent for first input
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should return false and as expected invalidation
+     */
+    it('should return false when at least one input is spent', async () => {
+      const payment1 = HandshakeTransaction.fromJson(
+        testData.transaction0PaymentTransaction,
+      );
+
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Spent);
+
+      const handshakeChain = await testUtils.generateChainObject(network);
+      const result = await handshakeChain.isTxValid(payment1);
+
+      expect(result).toEqual({
+        isValid: false,
+        details: {
+          reason: expect.any(String),
+          unexpected: false,
+        },
+      });
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
         testData.transaction0Input0BoxId,
       );
     });
@@ -631,8 +667,8 @@ describe('HandshakeChain', () => {
         testData.transaction0PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(false);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Invalid);
 
       const handshakeChain = await testUtils.generateChainObject(network);
       const result = await handshakeChain.isTxValid(payment1);
@@ -644,7 +680,41 @@ describe('HandshakeChain', () => {
           unexpected: false,
         },
       });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
+        testData.transaction0Input0BoxId,
+      );
+    });
+
+    /**
+     * @target HandshakeChain.isTxValid should return true when inputs are not found
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as not found for all inputs of a mocked
+     *   transaction
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return true with no details
+     * - `getBoxStatusSpy` should have been called with tx input ids
+     */
+    it('should return true when inputs are not found', async () => {
+      const payment1 = HandshakeTransaction.fromJson(
+        testData.transaction0PaymentTransaction,
+      );
+
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
+
+      const handshakeChain = await testUtils.generateChainObject(network);
+      const result = await handshakeChain.isTxValid(payment1);
+
+      expect(result).toEqual({
+        isValid: true,
+        details: undefined,
+      });
+      expect(getBoxStatusSpy).toHaveBeenCalledExactlyOnceWith(
         testData.transaction0Input0BoxId,
       );
     });

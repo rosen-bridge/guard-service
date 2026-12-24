@@ -4,6 +4,7 @@ import JsonBI from '@rosen-bridge/json-bigint';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import { TokenMap } from '@rosen-bridge/tokens';
 import {
+  BoxStatus,
   NotEnoughAssetsError,
   NotEnoughValidBoxesError,
   TransactionType,
@@ -1025,8 +1026,8 @@ describe('CardanoChain', () => {
       );
 
       // mock a network object to return as valid for all inputs of a mocked transaction
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
 
       // mock get current slot of cardano network
       const currentSlotSpy = vi.spyOn(network, 'currentSlot');
@@ -1080,30 +1081,30 @@ describe('CardanoChain', () => {
 
     /**
      * @target CardanoChain.isTxValid should return false when at least one input
-     * is invalid
+     * is spent
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction except for the first one
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (spent)
      * - mock currentSlot of cardano network
      * - call the function
      * - check returned value
      * @expected
      * - it should return false and as expected invalidation
      */
-    it('should return false when at least one input is invalid', async () => {
+    it('should return false when at least one input is spent', async () => {
       // mock PaymentTransaction
       const payment1 = CardanoTransaction.fromJson(
         TestData.transaction1PaymentTransaction,
       );
 
-      // mock a network object to return as valid for all inputs of a mocked
-      //   transaction except for the first one
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy
-        .mockResolvedValueOnce(false)
-        .mockResolvedValue(true);
+      // mock a network object to return as unspent for all inputs of a mocked
+      //   transaction except for the first one (spent)
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValueOnce(BoxStatus.Spent)
+        .mockResolvedValue(BoxStatus.Unspent);
 
       // mock get current slot of cardano network
       const currentSlotSpy = vi.spyOn(network, 'currentSlot');
@@ -1120,6 +1121,89 @@ describe('CardanoChain', () => {
           reason: expect.any(String),
           unexpected: false,
         },
+      });
+    });
+
+    /**
+     * @target CardanoChain.isTxValid should return false when at least one input
+     * is invalid
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as unspent for all inputs of a mocked
+     *   transaction except for the first one (invalid)
+     * - mock currentSlot of cardano network
+     * - call the function
+     * - check returned value
+     * @expected
+     * - it should return false and as expected invalidation
+     */
+    it('should return false when at least one input is invalid', async () => {
+      // mock PaymentTransaction
+      const payment1 = CardanoTransaction.fromJson(
+        TestData.transaction1PaymentTransaction,
+      );
+
+      // mock a network object to return as unspent for all inputs of a mocked
+      //   transaction except for the first one (invalid)
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy
+        .mockResolvedValueOnce(BoxStatus.Invalid)
+        .mockResolvedValue(BoxStatus.Unspent);
+
+      // mock get current slot of cardano network
+      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
+      currentSlotSpy.mockResolvedValue(100);
+
+      // call the function
+      const cardanoChain = await TestUtils.generateChainObject(network);
+      const result = await cardanoChain.isTxValid(payment1);
+
+      // check returned value
+      expect(result).toEqual({
+        isValid: false,
+        details: {
+          reason: expect.any(String),
+          unexpected: false,
+        },
+      });
+    });
+
+    /**
+     * @target CardanoChain.isTxValid should return true when inputs are not found
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction
+     * - mock a network object to return as not found for all inputs of a mocked
+     *   transaction
+     * - mock currentSlot of cardano network
+     * - call the function
+     * - check returned value
+     * @expected
+     * - it should return true with no details
+     */
+    it('should return true when inputs are not found', async () => {
+      // mock PaymentTransaction
+      const payment1 = CardanoTransaction.fromJson(
+        TestData.transaction5PaymentTransaction,
+      );
+
+      // mock a network object to return as not found for all inputs of a mocked transaction
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.NotFound);
+
+      // mock get current slot of cardano network
+      const currentSlotSpy = vi.spyOn(network, 'currentSlot');
+      currentSlotSpy.mockResolvedValue(100);
+
+      // call the function
+      const cardanoChain = await TestUtils.generateChainObject(network);
+      const result = await cardanoChain.isTxValid(payment1);
+
+      // check returned value
+      expect(result).toEqual({
+        isValid: true,
+        details: undefined,
       });
     });
 
@@ -1144,8 +1228,8 @@ describe('CardanoChain', () => {
       );
 
       // mock a network object to return as valid for all inputs of a mocked transaction
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
+      const getBoxStatusSpy = vi.spyOn(network, 'getBoxStatus');
+      getBoxStatusSpy.mockResolvedValue(BoxStatus.Unspent);
 
       // mock get current slot of cardano network
       const currentSlotSpy = vi.spyOn(network, 'currentSlot');
