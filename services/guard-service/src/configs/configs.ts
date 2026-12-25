@@ -272,6 +272,11 @@ class Configs {
   static eventTimeout = getConfigIntKeyOrDefault('eventTimeout', 24 * 60 * 60); // seconds
   static orderTimeout = getConfigIntKeyOrDefault('orderTimeout', 48 * 60 * 60); // seconds
 
+  static defaultRequestTimeout = getConfigIntKeyOrDefault(
+    'defaultRequestTimeout',
+    60,
+  ); // seconds
+
   // jobs configs
   static scannedEventProcessorInterval = 120; // seconds, 2 minutes
   static txProcessorInterval = getConfigIntKeyOrDefault(

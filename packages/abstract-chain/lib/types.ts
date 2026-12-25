@@ -95,6 +95,13 @@ enum ConfirmationStatus {
   NotFound,
 }
 
+enum BoxStatus {
+  Unspent = 'unspent',
+  Spent = 'spent',
+  Invalid = 'invalid',
+  NotFound = 'not-found',
+}
+
 enum TransactionType {
   payment = 'payment',
   reward = 'reward',
@@ -147,6 +154,7 @@ export {
   EventTrigger,
   PaymentTransactionJsonModel,
   ConfirmationStatus,
+  BoxStatus,
   TransactionType,
   SigningStatus,
   TokenDetail,

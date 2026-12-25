@@ -5,6 +5,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   TokenInfo,
@@ -40,7 +41,7 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
     DogeNetworkFunction.getTransaction,
     DogeNetworkFunction.submitTransaction,
     DogeNetworkFunction.getAddressBoxes,
-    DogeNetworkFunction.isBoxUnspentAndValid,
+    DogeNetworkFunction.getBoxStatus,
     DogeNetworkFunction.getUtxo,
     DogeNetworkFunction.getFeeRatio,
     DogeNetworkFunction.isTxInMempool,
@@ -48,11 +49,17 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
     DogeNetworkFunction.getSpentTransactionByInputId,
   ] as DogeNetworkFunction[];
 
-  constructor(url: string, logger?: AbstractLogger) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param timeout request timeout in seconds
+   */
+  constructor(url: string, logger?: AbstractLogger, timeout?: number) {
     super(logger);
     // Use axios-rate-limit to limit to 3 requests per second
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
     });
   }
 
@@ -382,42 +389,61 @@ class DogeBlockCypherNetwork extends PartialDogeNetwork {
   };
 
   /**
-   * checks if a box is unspent and valid
-   * @param boxId the box id
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
-    return this.client
-      .get<BlockCypherTx>(`/v1/doge/main/txs/${txId}?limit=5000`)
-      .then((res) => {
-        this.logger.debug(
-          `requested 'tx' for txId [${txId}]. res: ${JsonBigInt.stringify(
-            res.data,
-          )}`,
+    let tx: BlockCypherTx;
+    try {
+      const res = await this.client.get<BlockCypherTx>(
+        `/v1/doge/main/txs/${txId}?limit=5000`,
+      );
+      this.logger.debug(
+        `requested 'tx' for txId [${txId}]. res: ${JsonBigInt.stringify(
+          res.data,
+        )}`,
+      );
+      tx = res.data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (e: any) {
+      const baseError = `Failed to check box [${boxId}] from BlockCypher: `;
+      if (e.response && e.response.status === 404) {
+        this.logger.debug(`Transaction [${txId}] is not found`);
+        return BoxStatus.NotFound;
+      } else if (e.response) {
+        throw new FailedError(
+          baseError + JsonBigInt.stringify(e.response.data),
         );
-        const tx = res.data;
-        if (parseInt(index) >= tx.outputs.length) {
-          return false;
-        }
-        const output = tx.outputs[parseInt(index)];
-        return !output.spent_by;
-      })
-      .catch((e) => {
-        const baseError = `Failed to check box [${boxId}] from BlockCypher: `;
-        if (e.response && e.response.status === 404) {
-          this.logger.debug(`Transaction [${txId}] is not found`);
-          return false;
-        } else if (e.response) {
-          throw new FailedError(
-            baseError + JsonBigInt.stringify(e.response.data),
-          );
-        } else if (e.request) {
-          throw new NetworkError(baseError + e.message);
-        } else {
-          throw new UnexpectedApiError(baseError + e.message);
-        }
-      });
+      } else if (e.request) {
+        throw new NetworkError(baseError + e.message);
+      } else {
+        throw new UnexpectedApiError(baseError + e.message);
+      }
+    }
+
+    if (parseInt(index) >= tx.outputs.length) {
+      this.logger.debug(
+        `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
+      );
+      return BoxStatus.Invalid;
+    }
+    const spentBy = tx.outputs[parseInt(index)].spent_by;
+    if (!spentBy) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
+    // `spent_by` is also set when the spending transaction is in mempool
+    const spentTxConfirmation = await this.getTxConfirmation(spentBy);
+    if (spentTxConfirmation <= 0) {
+      this.logger.debug(
+        `box [${boxId}] is unspent: spending tx [${spentBy}] is not confirmed`,
+      );
+      return BoxStatus.Unspent;
+    }
+    this.logger.debug(`box [${boxId}] is spent in tx [${spentBy}]`);
+    return BoxStatus.Spent;
   };
 
   /**

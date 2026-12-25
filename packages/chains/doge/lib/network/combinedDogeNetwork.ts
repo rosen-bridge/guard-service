@@ -4,6 +4,7 @@ import { AbstractLogger } from '@rosen-bridge/abstract-logger';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   ImpossibleBehavior,
 } from '@rosen-chains/abstract-chain';
 
@@ -143,10 +144,10 @@ class CombinedDogeNetwork extends AbstractDogeNetwork {
     ).getAddressBoxes(address, offset, limit);
   };
 
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     return this.getNetworkForFunction(
-      DogeNetworkFunction.isBoxUnspentAndValid,
-    ).isBoxUnspentAndValid(boxId);
+      DogeNetworkFunction.getBoxStatus,
+    ).getBoxStatus(boxId);
   };
 
   // AbstractDogeNetwork function implementations

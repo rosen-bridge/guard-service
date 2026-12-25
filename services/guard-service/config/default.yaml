@@ -265,6 +265,7 @@ p2p:
   relayReconnectionInterval: 30 # Interval of tries to re-connect a disconnected relay
   brokenTimeAllowed: 1200 # seconds allowed to be unstable
 eventTimeout: 86400 # timeout for processing events
+defaultRequestTimeout: 60 # timeout of HTTP requests for clients without a specific timeout (in seconds)
 guard:
   mnemonic: ''
   configUpdateInterval: 180 # guards config box update interval (getting guards configs from the box in Ergo network)

@@ -6,6 +6,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   ImpossibleBehavior,
   NetworkError,
@@ -73,6 +74,7 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
         : {};
     this.rpcClient = RateLimitedAxios.create({
       baseURL: rpcConfig.url,
+      timeout: rpcConfig.timeout && rpcConfig.timeout * 1000,
       headers: rpcHeaders,
       ...rpcAuthConfig,
     });
@@ -87,6 +89,7 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
     }
     this.unisatClient = RateLimitedAxios.create({
       baseURL: unisatConfig.url,
+      timeout: unisatConfig.timeout && unisatConfig.timeout * 1000,
       headers: unisatHeaders,
     });
   }
@@ -600,18 +603,21 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
   };
 
   /**
-   * checks if a box is unspent and valid
-   * @param boxId the box id
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * Note: `gettxout` returns null for spent, mempool and unknown outputs, so
+   * the transaction itself is requested to distinguish them
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, outputIndexStr] = boxId.split('.');
     const outputIndex = parseInt(outputIndexStr);
+    const baseError = `Failed to get status of box [${boxId}] from Bitcoin RPC: `;
 
+    let tx: BitcoinRpcTransaction;
     const randomId = this.generateRandomId();
     try {
-      // Check if the output is spent
-      const listUnspentResponse = await this.rpcClient.post<
+      const response = await this.rpcClient.post<
         JsonRpcResult<BitcoinRpcUtxo | null>
       >('', {
         jsonrpc: '2.0',
@@ -619,18 +625,46 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
         id: randomId,
         params: [txId, outputIndex, false], // txid, n, include_mempool
       });
-      this.validateResponseId(randomId, listUnspentResponse.data.id);
+      this.validateResponseId(randomId, response.data.id);
       this.logger.debug(
-        `Requested 'gettxout' for txId [${txId}] and index [${outputIndex}]. Response: ${JsonBigInt.stringify(
-          listUnspentResponse.data,
+        `Requested 'gettxout' for box [${boxId}]. Response: ${JsonBigInt.stringify(
+          response.data,
         )}`,
       );
 
-      // If the result is null, the output is spent
-      return listUnspentResponse.data.result !== null;
+      // some providers report RPC errors with HTTP status 200
+      if (response.data.error) throw { response };
+      if (response.data.result) {
+        this.logger.debug(`box [${boxId}] is unspent`);
+        return BoxStatus.Unspent;
+      }
+
+      const txRequestId = this.generateRandomId();
+      const txResponse = await this.rpcClient.post<
+        JsonRpcResult<BitcoinRpcTransaction>
+      >('', {
+        jsonrpc: '2.0',
+        method: 'getrawtransaction',
+        id: txRequestId,
+        params: [txId, true],
+      });
+      this.validateResponseId(txRequestId, txResponse.data.id);
+      this.logger.debug(
+        `Requested 'getrawtransaction' for box [${boxId}]. Response: ${JsonBigInt.stringify(
+          txResponse.data,
+        )}`,
+      );
+
+      // some providers report RPC errors with HTTP status 200
+      if (txResponse.data.error) throw { response: txResponse };
+      tx = txResponse.data.result;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
-      const baseError = `Failed to check if box [${boxId}] is unspent using Bitcoin RPC: `;
+      // the node reports an unknown transaction with error code -5
+      if (e.response?.data?.error?.code === -5) {
+        this.logger.debug(`Transaction [${txId}] is not found`);
+        return BoxStatus.NotFound;
+      }
       if (e.response) {
         throw new FailedError(
           baseError + JsonBigInt.stringify(e.response.data),
@@ -641,6 +675,33 @@ export class BitcoinRunesRpcNetwork extends AbstractBitcoinRunesNetwork {
         throw new UnexpectedApiError(baseError + e.message);
       }
     }
+
+    if (!tx) {
+      this.logger.debug(`Transaction [${txId}] is not found`);
+      return BoxStatus.NotFound;
+    }
+    if (outputIndex >= tx.vout.length) {
+      this.logger.debug(
+        `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${outputIndex}]`,
+      );
+      return BoxStatus.Invalid;
+    }
+    // an output of a mempool transaction cannot be spent in a mined block yet
+    if (!tx.blockhash) {
+      this.logger.debug(
+        `box [${boxId}] is unspent: Transaction [${txId}] is in mempool`,
+      );
+      return BoxStatus.Unspent;
+    }
+    // a transaction of an orphaned block has no confirmations but has a blockhash
+    if ((tx.confirmations ?? 0) <= 0) {
+      this.logger.debug(
+        `box [${boxId}] is not found: Transaction [${txId}] is in an orphaned block`,
+      );
+      return BoxStatus.NotFound;
+    }
+    this.logger.debug(`box [${boxId}] is spent`);
+    return BoxStatus.Spent;
   };
 
   /**

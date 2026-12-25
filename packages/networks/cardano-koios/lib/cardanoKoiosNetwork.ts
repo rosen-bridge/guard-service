@@ -14,12 +14,13 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   TokenDetail,
   TokenInfo,
-  UNKNOWN_TOKEN,
   UnexpectedApiError,
+  UNKNOWN_TOKEN,
 } from '@rosen-chains/abstract-chain';
 import {
   AbstractCardanoNetwork,
@@ -396,11 +397,11 @@ class CardanoKoiosNetwork extends AbstractCardanoNetwork {
   };
 
   /**
-   * checks if a box is still unspent and valid
-   * @param boxId the box id (txId + . + index)
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
 
     const txCborResponse = await this.client
@@ -429,7 +430,7 @@ class CardanoKoiosNetwork extends AbstractCardanoNetwork {
       this.logger.debug(
         `Utxo [${boxId}] is invalid. Tx [${txId}] is not found`,
       );
-      return false;
+      return BoxStatus.NotFound;
     }
     if (!txCborResponse.cbor)
       throw new KoiosNullValueError(`Transaction cbor is null`);
@@ -448,7 +449,7 @@ class CardanoKoiosNetwork extends AbstractCardanoNetwork {
       this.logger.debug(
         `Utxo [${boxId}] is invalid. Tx [${txId}] is failed on network and index [${index}] is not pointing to the collateral return output`,
       );
-      return false;
+      return BoxStatus.Invalid;
     }
     const boxAddressCred = output
       .address()
@@ -483,7 +484,14 @@ class CardanoKoiosNetwork extends AbstractCardanoNetwork {
     const box = utxos.find(
       (utxo) => utxo.tx_hash === txId && utxo.tx_index?.toString() === index,
     );
-    return box !== undefined;
+    if (box) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
+    this.logger.debug(
+      `box [${boxId}] is spent: Box was not found in UTxOs of address credential [${boxAddressCred}]`,
+    );
+    return BoxStatus.Spent;
   };
 
   /**

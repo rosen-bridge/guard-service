@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { BoxStatus, FailedError } from '@rosen-chains/abstract-chain';
 
 import DogeBlockcypherNetwork from '../lib/dogeBlockcypherNetwork';
 import {
@@ -451,48 +451,99 @@ describe('DogeBlockcypherNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `DogeBlockcypherNetwork.isBoxUnspentAndValid` should return true when box is unspent
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return unspent when box is unspent
      * @dependencies
      * @scenario
      * - mock axios to return tx outspends
      * - run test with unspent box index
      * - check returned value
      * @expected
-     * - it should be true
+     * - it should be unspent
      */
-    it('should return true when box is unspent', async () => {
+    it('should return unspent when box is unspent', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
 
       const boxId = `${testData.txId}.${1}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `DogeBlockcypherNetwork.isBoxUnspentAndValid` should return false when
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return spent when
      * box is spent
      * @dependencies
      * @scenario
      * - mock axios to return tx outspends
+     * - mock axios to return confirmed spending tx
      * - run test with spent box index
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be spent
      */
-    it('should return false when box is spent', async () => {
+    it('should return spent when box is spent', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGet(testData.txResponse);
 
       const boxId = `${testData.txId}.${2}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `DogeBlockcypherNetwork.isBoxUnspentAndValid` should return false when
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return unspent when
+     * box is spent only in mempool
+     * @dependencies
+     * @scenario
+     * - mock axios to return tx outspends
+     * - mock axios to return unconfirmed spending tx
+     * - run test with spent box index
+     * - check returned value
+     * @expected
+     * - it should be unspent
+     */
+    it('should return unspent when box is spent only in mempool', async () => {
+      mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGet(testData.unconfirmedTxResponse);
+
+      const boxId = `${testData.txId}.${2}`;
+      const result = await network.getBoxStatus(boxId);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return unspent when
+     * spending tx is not found
+     * @dependencies
+     * @scenario
+     * - mock axios to return tx outspends
+     * - mock axios to throw not found error for spending tx
+     * - run test with spent box index
+     * - check returned value
+     * @expected
+     * - it should be unspent
+     */
+    it('should return unspent when spending tx is not found', async () => {
+      mockAxiosGet(testData.txOutspendsResponse);
+      mockAxiosGetToThrow({
+        response: {
+          status: 404,
+          data: 'TestResponse: Transaction not found',
+        },
+      });
+
+      const boxId = `${testData.txId}.${2}`;
+      const result = await network.getBoxStatus(boxId);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return not found when
      * tx is not found
      * @dependencies
      * @scenario
@@ -500,9 +551,9 @@ describe('DogeBlockcypherNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be not found
      */
-    it('should return false when tx is not found', async () => {
+    it('should return not found when tx is not found', async () => {
       mockAxiosGetToThrow({
         response: {
           status: 404,
@@ -511,13 +562,13 @@ describe('DogeBlockcypherNetwork', () => {
       });
 
       const boxId = `${testData.txId}.${1}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
     });
 
     /**
-     * @target `DogeBlockcypherNetwork.isBoxUnspentAndValid` should return false when
+     * @target `DogeBlockcypherNetwork.getBoxStatus` should return invalid when
      * box index is more than number of tx outputs
      * @dependencies
      * @scenario
@@ -525,15 +576,15 @@ describe('DogeBlockcypherNetwork', () => {
      * - run test with invalid box index
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be invalid
      */
-    it('should return false when box index is more than number of tx outputs', async () => {
+    it('should return invalid when box index is more than number of tx outputs', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
 
       const boxId = `${testData.txId}.${3}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Invalid);
     });
   });
 

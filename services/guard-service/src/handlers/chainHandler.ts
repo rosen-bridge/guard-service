@@ -199,6 +199,8 @@ class ChainHandler {
         network = new BitcoinEsploraNetwork(
           GuardsBitcoinConfigs.esplora.url,
           DefaultLogger.getInstance().child('esploraNetwork'),
+          undefined,
+          GuardsBitcoinConfigs.esplora.timeout,
         );
         break;
       default:
@@ -245,6 +247,8 @@ class ChainHandler {
         network = new DogeEsploraNetwork(
           GuardsDogeConfigs.esplora.url,
           DefaultLogger.getInstance().child('dogeEsploraNetwork'),
+          undefined,
+          GuardsDogeConfigs.esplora.timeout,
         );
         break;
       case 'rpc-blockcypher': {
@@ -256,10 +260,12 @@ class ChainHandler {
             password: GuardsDogeConfigs.rpc.password,
             apiKey: GuardsDogeConfigs.rpc.apiKey,
           },
+          GuardsDogeConfigs.rpc.timeout,
         );
         const blockcypher = new DogeBlockcypherNetwork(
           GuardsDogeConfigs.blockcypher.url,
           DefaultLogger.getInstance().child('blockcypherNetwork'),
+          GuardsDogeConfigs.blockcypher.timeout,
         );
         network = new CombinedDogeNetwork([rpc, blockcypher]);
         if (GuardsDogeConfigs.blockcypher.rps !== undefined)
@@ -341,6 +347,7 @@ class ChainHandler {
         password: GuardsHandshakeConfigs.rpc.password,
         apiKey: GuardsHandshakeConfigs.rpc.apiKey,
       },
+      GuardsHandshakeConfigs.rpc.timeout,
     );
     if (GuardsHandshakeConfigs.rpc.rps !== undefined)
       RateLimitedAxiosConfig.addRule(
@@ -450,10 +457,12 @@ class ChainHandler {
             rpcUsername: GuardsBitcoinRunesConfigs.rpc.username,
             rpcPassword: GuardsBitcoinRunesConfigs.rpc.password,
             rpcApiKey: GuardsBitcoinRunesConfigs.rpc.apiKey,
+            timeout: GuardsBitcoinRunesConfigs.rpc.timeout,
           },
           {
             url: GuardsBitcoinRunesConfigs.unisat.url,
             unisatApiKey: GuardsBitcoinRunesConfigs.unisat.apiKey,
+            timeout: GuardsBitcoinRunesConfigs.unisat.timeout,
           },
           DefaultLogger.getInstance().child('bitcoinRunesRpcNetwork'),
         );

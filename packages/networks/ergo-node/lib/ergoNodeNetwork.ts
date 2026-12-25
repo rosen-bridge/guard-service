@@ -5,6 +5,7 @@ import all from 'it-all';
 import { AbstractLogger } from '@rosen-bridge/abstract-logger';
 import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
+  BoxStatus,
   FailedError,
   TokenDetail,
   UNKNOWN_TOKEN,
@@ -442,10 +443,11 @@ class ErgoNodeNetwork extends AbstractErgoNetwork {
   };
 
   /**
-   * check if a box is unspent and valid (that is, exists in the blockchain)
-   * @param boxId
+   * gets the status of a box
+   * @param boxId the box id
+   * @returns the box status
    */
-  public isBoxUnspentAndValid = async (boxId: string) => {
+  public getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     try {
       const box = await this.client.getIndexedBoxById(boxId);
       this.logger.debug(
@@ -454,17 +456,21 @@ class ErgoNodeNetwork extends AbstractErgoNetwork {
         )}`,
       );
 
-      return !box.spentTransactionId;
+      if (box.spentTransactionId) {
+        this.logger.debug(
+          `box [${boxId}] is spent in tx [${box.spentTransactionId}]`,
+        );
+        return BoxStatus.Spent;
+      }
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
     } catch (error) {
-      const baseError =
-        'Failed to check if box is unspent and valid using Ergo Node:';
+      const baseError = 'Failed to get box status using Ergo Node:';
       return handleApiError(error, baseError, {
         handleRespondedState: (error) => {
           if (error.response.status === 404) {
-            this.logger.debug(
-              `box [${boxId}] not found on Ergo Node, returning false`,
-            );
-            return false;
+            this.logger.debug(`box [${boxId}] not found on Ergo Node`);
+            return BoxStatus.NotFound;
           }
           throw new FailedError(
             `${baseError} [${error.response.status}] ${JsonBigInt.stringify(error.response.data)}`,

@@ -5,6 +5,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   TokenInfo,
@@ -32,10 +33,22 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
   protected client: RateLimitedAxiosClass;
   private apiPrefix: string;
 
-  constructor(url: string, logger?: AbstractLogger, apiPrefix?: string) {
+  /**
+   * @param url the API base URL
+   * @param logger
+   * @param apiPrefix
+   * @param timeout request timeout in seconds
+   */
+  constructor(
+    url: string,
+    logger?: AbstractLogger,
+    apiPrefix?: string,
+    timeout?: number,
+  ) {
     super(logger);
     this.client = RateLimitedAxios.create({
       baseURL: url,
+      timeout: timeout && timeout * 1000,
     });
     this.apiPrefix = apiPrefix || '/api';
   }
@@ -280,11 +293,14 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
             res.data,
           )}`,
         );
-        return res.data.map((utxo) => ({
-          txId: utxo.txid,
-          index: utxo.vout,
-          value: BigInt(utxo.value),
-        }));
+        // exclude mempool utxos
+        return res.data
+          .filter((utxo) => utxo.status.confirmed)
+          .map((utxo) => ({
+            txId: utxo.txid,
+            index: utxo.vout,
+            value: BigInt(utxo.value),
+          }));
       })
       .catch((e) => {
         const baseError = `Failed to get address [${address}] Utxos from Esplora: `;
@@ -307,11 +323,11 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
   };
 
   /**
-   * checks if a box is still unspent and valid
-   * @param boxId the box id (txId + . + index)
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
     let utxosInfo: Array<EsploraUtxoInfo>;
 
@@ -331,7 +347,7 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
       const baseError = `Failed to get tx [${txId}] Utxos status from Esplora: `;
       if (e.response && e.response.status === 404) {
         this.logger.debug(`tx [${txId}] is not found`);
-        return false;
+        return BoxStatus.NotFound;
       } else if (e.response) {
         throw new FailedError(baseError + e.response.data);
       } else if (e.request) {
@@ -345,13 +361,23 @@ class DogeEsploraNetwork extends AbstractDogeNetwork {
       this.logger.debug(
         `Utxo [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
       );
-      return false;
+      return BoxStatus.Invalid;
     }
 
     const box = utxosInfo[Number(index)];
-    if (!box.spent) return true;
+    if (!box.spent) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
+    // a box that is spent only in mempool is not spent in the blockchain yet
+    if (!box.status?.confirmed) {
+      this.logger.debug(
+        `box [${boxId}] is spent only in mempool by tx [${box.txid}]. Considering it as unspent`,
+      );
+      return BoxStatus.Unspent;
+    }
     this.logger.debug(`box [${boxId}] is spent in tx [${box.txid}]`);
-    return false;
+    return BoxStatus.Spent;
   };
 
   /**

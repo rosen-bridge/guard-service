@@ -1,5 +1,11 @@
 # @rosen-chains/abstract-chain
 
+## 20.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` in `AbstractUtxoChainNetwork` to distinguish spent, invalid and not-found boxes
+
 ## 19.0.0
 
 ### Major Changes

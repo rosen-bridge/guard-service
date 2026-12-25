@@ -327,6 +327,11 @@ class TransactionProcessor {
             // tx is valid. resending...
             logger.info(`Tx [${tx.txId}] is still valid. Resending tx...`);
             await chain.submitTransaction(paymentTx);
+            const height = await chain.getHeight();
+            await DatabaseAction.getInstance().updateTxLastCheck(
+              tx.txId,
+              height,
+            );
           } else {
             // tx is invalid. reset status if enough blocks past.
             await this.setTransactionAsInvalid(

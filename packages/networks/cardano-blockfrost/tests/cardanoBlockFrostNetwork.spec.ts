@@ -1,4 +1,4 @@
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { BoxStatus, FailedError } from '@rosen-chains/abstract-chain';
 
 import {
   mockAddresses,
@@ -450,9 +450,9 @@ describe('CardanoBlockFrostNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `CardanoBlockFrostNetwork.isBoxUnspentAndValid` should return true
+     * @target `CardanoBlockFrostNetwork.getBoxStatus` should return unspent
      * when box is unspent and valid
      * @dependencies
      * @scenario
@@ -461,23 +461,23 @@ describe('CardanoBlockFrostNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be true
+     * - it should be unspent
      */
-    it('should return true when box is unspent and valid', async () => {
+    it('should return unspent when box is unspent and valid', async () => {
       // mock client response
       const network = mockNetwork();
       mockTxsUtxos(network.getClient(), testData.boxValidationTxUtxos);
       mockAddressesUtxosAll(network.getClient(), testData.addressUtxoSet);
 
       // run test
-      const result = await network.isBoxUnspentAndValid(testData.unspentBoxId);
+      const result = await network.getBoxStatus(testData.unspentBoxId);
 
       // check returned value
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `CardanoBlockFrostNetwork.isBoxUnspentAndValid` should return false
+     * @target `CardanoBlockFrostNetwork.getBoxStatus` should return spent
      * when box is spent
      * @dependencies
      * @scenario
@@ -486,24 +486,24 @@ describe('CardanoBlockFrostNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be spent
      */
-    it('should return false when box is spent', async () => {
+    it('should return spent when box is spent', async () => {
       // mock client response
       const network = mockNetwork();
       mockTxsUtxos(network.getClient(), testData.boxValidationTxUtxos);
       mockAddressesUtxosAll(network.getClient(), testData.addressUtxoSet);
 
       // run test
-      const result = await network.isBoxUnspentAndValid(testData.spentBoxId);
+      const result = await network.getBoxStatus(testData.spentBoxId);
 
       // check returned value
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `CardanoBlockFrostNetwork.isBoxUnspentAndValid` should return false
-     * when box is invalid (source tx is not found)
+     * @target `CardanoBlockFrostNetwork.getBoxStatus` should return not found
+     * when source tx is not found
      * @dependencies
      * @scenario
      * - mock `BlockFrostAPI.txUtxos`
@@ -511,23 +511,23 @@ describe('CardanoBlockFrostNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be not found
      */
-    it('should return false when box is invalid', async () => {
+    it('should return not found when source tx is not found', async () => {
       // mock client response
       const network = mockNetwork();
       mockTxsUtxosNotFound(network.getClient());
       mockAddressesUtxosAll(network.getClient(), testData.addressUtxoSet);
 
       // run test
-      const result = await network.isBoxUnspentAndValid(testData.unspentBoxId);
+      const result = await network.getBoxStatus(testData.unspentBoxId);
 
       // check returned value
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
     });
 
     /**
-     * @target `CardanoBlockFrostNetwork.isBoxUnspentAndValid` should return false
+     * @target `CardanoBlockFrostNetwork.getBoxStatus` should return invalid
      * when the origin transaction is failed on chain and the requested index
      * is not the collateral return output's `output_index`
      * @dependencies
@@ -536,24 +536,24 @@ describe('CardanoBlockFrostNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be invalid
      */
-    it('should return false when the origin transaction is failed on chain and utxo is not the collateral return output', async () => {
+    it('should return invalid when the origin transaction is failed on chain and utxo is not the collateral return output', async () => {
       // mock client response
       const network = mockNetwork();
       mockTxsUtxos(network.getClient(), testData.failedOnChainTransactionUtxos);
 
       // run test
-      const result = await network.isBoxUnspentAndValid(
+      const result = await network.getBoxStatus(
         testData.failedOnChainTransactionNonExistentBoxId,
       );
 
       // check returned value
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Invalid);
     });
 
     /**
-     * @target `CardanoBlockFrostNetwork.isBoxUnspentAndValid` should return true
+     * @target `CardanoBlockFrostNetwork.getBoxStatus` should return unspent
      * when the origin transaction is failed on chain but the requested index
      * matches the unspent collateral return output's `output_index`
      * @dependencies
@@ -563,9 +563,9 @@ describe('CardanoBlockFrostNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be true
+     * - it should be unspent
      */
-    it('should return true when the origin transaction is failed on chain and utxo is the unspent collateral return output', async () => {
+    it('should return unspent when the origin transaction is failed on chain and utxo is the unspent collateral return output', async () => {
       // mock client response
       const network = mockNetwork();
       mockTxsUtxos(network.getClient(), testData.failedOnChainTransactionUtxos);
@@ -575,12 +575,12 @@ describe('CardanoBlockFrostNetwork', () => {
       );
 
       // run test
-      const result = await network.isBoxUnspentAndValid(
+      const result = await network.getBoxStatus(
         testData.failedOnChainTransactionCollateralReturnBoxId,
       );
 
       // check returned value
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
   });
 

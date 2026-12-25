@@ -1,7 +1,11 @@
 import { Psbt } from 'bitcoinjs-lib';
 
 import { AbstractLogger } from '@rosen-bridge/abstract-logger';
-import { AssetBalance, BlockInfo } from '@rosen-chains/abstract-chain';
+import {
+  AssetBalance,
+  BlockInfo,
+  BoxStatus,
+} from '@rosen-chains/abstract-chain';
 
 import PartialDogeNetwork from '../../lib/network/partialDogeNetwork';
 import { DogeNetworkFunction, DogeTx, DogeUtxo } from '../../lib/types';
@@ -84,8 +88,8 @@ export class CompleteDogeNetwork extends PartialDogeNetwork {
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = async (_boxId: string): Promise<boolean> => {
-    return true;
+  getBoxStatus = async (_boxId: string): Promise<BoxStatus> => {
+    return BoxStatus.Unspent;
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
