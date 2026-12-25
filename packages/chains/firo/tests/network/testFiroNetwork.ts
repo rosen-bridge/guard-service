@@ -1,4 +1,4 @@
-import { AssetBalance } from '@rosen-chains/abstract-chain';
+import { AssetBalance, BoxStatus } from '@rosen-chains/abstract-chain';
 
 import { AbstractFiroNetwork, FiroTx, FiroUtxo } from '../../lib';
 
@@ -21,7 +21,7 @@ export default class TestFiroNetwork extends AbstractFiroNetwork {
   };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  isBoxUnspentAndValid = (boxId: string): Promise<boolean> => {
+  getBoxStatus = (boxId: string): Promise<BoxStatus> => {
     throw Error('Not mocked');
   };
 

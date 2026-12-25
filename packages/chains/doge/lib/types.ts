@@ -67,7 +67,7 @@ export enum DogeNetworkFunction {
 
   // AbstractUtxoChainNetwork functions
   getAddressBoxes = 'getAddressBoxes',
-  isBoxUnspentAndValid = 'isBoxUnspentAndValid',
+  getBoxStatus = 'getBoxStatus',
 
   // AbstractDogeNetwork specific functions
   getUtxo = 'getUtxo',

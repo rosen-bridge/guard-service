@@ -4,6 +4,7 @@ import { AbstractLogger } from '@rosen-bridge/abstract-logger';
 import { ElectrumXSocket, TimeoutError } from '@rosen-bridge/firo-scanner';
 import {
   BlockInfo,
+  BoxStatus,
   FailedError,
   NetworkError,
   UnexpectedApiError,
@@ -272,13 +273,13 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
   };
 
   /**
-   * Checks whether a transaction output is still unspent in mined blocks
-   * (mempool is excluded). An output of a mempool transaction is
-   * unspent, since it cannot be spent in a mined block yet.
-   * @param boxId box id in txId.index format
-   * @returns true if the output is not spent in a mined block
+   * gets the status of a box in mined blocks (mempool is excluded)
+   * Note: an output of a mempool transaction is unspent, since it cannot be
+   * spent in a mined block yet
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, outputIndexStr] = boxId.split('.');
     const outputIndex = parseInt(outputIndexStr, 10);
 
@@ -297,13 +298,25 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
         outputIndex < 0 ||
         outputIndex >= tx.outputs.length
       ) {
-        return false;
+        this.logger.debug(
+          `box [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${outputIndex}]`,
+        );
+        return BoxStatus.Invalid;
       }
 
-      // an output of a mempool transaction cannot be spent in a mined block yet
-      // (a transaction of an orphaned block has no confirmations but has a blockhash)
-      if ((verboseTx.confirmations ?? 0) <= 0 && !verboseTx.blockhash) {
-        return true;
+      if ((verboseTx.confirmations ?? 0) <= 0) {
+        // a transaction of an orphaned block has no confirmations but has a blockhash
+        if (verboseTx.blockhash) {
+          this.logger.debug(
+            `box [${boxId}] is not found: Transaction [${txId}] is in an orphaned block`,
+          );
+          return BoxStatus.NotFound;
+        }
+        // an output of a mempool transaction cannot be spent in a mined block yet
+        this.logger.debug(
+          `box [${boxId}] is unspent: Transaction [${txId}] is in mempool`,
+        );
+        return BoxStatus.Unspent;
       }
 
       const scriptPubKey = tx.outputs[outputIndex]!.scriptPubKey;
@@ -316,15 +329,22 @@ class FiroElectrumXNetwork extends AbstractFiroNetwork {
         [scripthash, false], // scripthash, include_mempool
       );
 
-      return unspent.some(
+      const isUnspent = unspent.some(
         (utxo) => utxo.tx_hash === txId && utxo.tx_pos === outputIndex,
       );
+      if (isUnspent) {
+        this.logger.debug(`box [${boxId}] is unspent`);
+        return BoxStatus.Unspent;
+      }
+      this.logger.debug(`box [${boxId}] is spent`);
+      return BoxStatus.Spent;
     } catch (e: unknown) {
       if (this.isNotFoundError(e)) {
-        return false;
+        this.logger.debug(`Transaction [${txId}] is not found`);
+        return BoxStatus.NotFound;
       }
       throw this.wrapError(
-        `Failed to check if box [${boxId}] is unspent from Firo ElectrumX`,
+        `Failed to get status of box [${boxId}] from Firo ElectrumX`,
         e,
       );
     }

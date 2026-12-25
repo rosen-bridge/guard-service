@@ -17,6 +17,7 @@ import JsonBigInt from '@rosen-bridge/json-bigint';
 import {
   AssetBalance,
   BlockInfo,
+  BoxStatus,
   FailedError,
   ImpossibleBehavior,
   NetworkError,
@@ -388,11 +389,11 @@ class CardanoBlockFrostNetwork extends AbstractCardanoNetwork {
   };
 
   /**
-   * checks if a box is still unspent and valid
-   * @param boxId the box id (txId + . + index)
-   * @returns true if the box is unspent and valid
+   * gets the status of a box
+   * @param boxId the box id in txId.index format
+   * @returns the box status
    */
-  isBoxUnspentAndValid = async (boxId: string): Promise<boolean> => {
+  getBoxStatus = async (boxId: string): Promise<BoxStatus> => {
     const [txId, index] = boxId.split('.');
 
     let txUtxos: components['schemas']['tx_content_utxo'];
@@ -410,7 +411,7 @@ class CardanoBlockFrostNetwork extends AbstractCardanoNetwork {
         this.logger.debug(
           `Utxo [${boxId}] is invalid: Transaction [${txId}] is not found`,
         );
-        return false;
+        return BoxStatus.NotFound;
       } else if (e instanceof BlockfrostClientError) {
         throw new NetworkError(baseError + e.message);
       } else {
@@ -428,7 +429,7 @@ class CardanoBlockFrostNetwork extends AbstractCardanoNetwork {
       this.logger.debug(
         `Utxo [${boxId}] is invalid: Transaction [${txId}] doesn't have index [${index}]`,
       );
-      return false;
+      return BoxStatus.Invalid;
     }
     const address = output.address;
     let addressUtxos: BlockFrostAddressUtxos;
@@ -456,11 +457,14 @@ class CardanoBlockFrostNetwork extends AbstractCardanoNetwork {
       (utxo) => utxo.tx_hash === txId && utxo.output_index === Number(index),
     );
 
-    if (box) return true;
+    if (box) {
+      this.logger.debug(`box [${boxId}] is unspent`);
+      return BoxStatus.Unspent;
+    }
     this.logger.debug(
       `box [${boxId}] is spent: Box was not found in address [${address}] UTxOs`,
     );
-    return false;
+    return BoxStatus.Spent;
   };
 
   /**

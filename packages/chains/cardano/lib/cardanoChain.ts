@@ -564,22 +564,15 @@ class CardanoChain extends AbstractUtxoChain<CardanoTx, CardanoUtxo> {
       };
     }
 
-    // let valid = true;
-    for (let i = 0; i < txBody.inputs().len(); i++) {
-      const boxId = CardanoUtils.getBoxId(txBody.inputs().get(i));
-      if (!(await this.network.isBoxUnspentAndValid(boxId))) {
-        this.logger.info(
-          `Tx [${transaction.txId}] is invalid due to spending invalid input box [${boxId}] at index [${i}]`,
-        );
-        return {
-          isValid: false,
-          details: {
-            reason: `input [${i}] is spent or invalid`,
-            unexpected: false,
-          },
-        };
-      }
-    }
+    // check if any input is spent
+    const boxIds: Array<string> = [];
+    for (let i = 0; i < txBody.inputs().len(); i++)
+      boxIds.push(CardanoUtils.getBoxId(txBody.inputs().get(i)));
+    const inputsValidity = await this.checkInputsValidity(
+      transaction.txId,
+      boxIds,
+    );
+    if (!inputsValidity.isValid) return inputsValidity;
 
     // check if input and output assets match
     const txAssets = await this.getTransactionAssets(transaction);
@@ -587,14 +580,13 @@ class CardanoChain extends AbstractUtxoChain<CardanoTx, CardanoUtxo> {
       txAssets.inputAssets,
       txAssets.outputAssets,
     );
+    if (isValid) return inputsValidity;
     return {
-      isValid: isValid,
-      details: isValid
-        ? undefined
-        : {
-            reason: `input and output assets are not equal`,
-            unexpected: false,
-          },
+      isValid: false,
+      details: {
+        reason: `input and output assets are not equal`,
+        unexpected: false,
+      },
     };
   };
 

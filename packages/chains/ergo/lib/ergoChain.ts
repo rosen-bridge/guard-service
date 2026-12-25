@@ -669,25 +669,10 @@ class ErgoChain extends AbstractUtxoChain<wasm.Transaction, wasm.ErgoBox> {
     }
     // check if any input is spent or invalid
     const inputs = tx.inputs();
-    for (let i = 0; i < inputs.len(); i++) {
-      const boxId = inputs.get(i).box_id().to_str();
-      if (!(await this.network.isBoxUnspentAndValid(boxId))) {
-        this.logger.info(
-          `Tx [${transaction.txId}] is invalid due to spending invalid input box [${boxId}] at index [${i}]`,
-        );
-        return {
-          isValid: false,
-          details: {
-            reason: `input [${i}] is spent or invalid`,
-            unexpected: false,
-          },
-        };
-      }
-    }
-    return {
-      isValid: true,
-      details: undefined,
-    };
+    const boxIds: Array<string> = [];
+    for (let i = 0; i < inputs.len(); i++)
+      boxIds.push(inputs.get(i).box_id().to_str());
+    return await this.checkInputsValidity(transaction.txId, boxIds);
   };
 
   /**

@@ -279,9 +279,11 @@ export interface RpcConfig {
   rpcUsername?: string;
   rpcPassword?: string;
   rpcApiKey?: string;
+  timeout?: number; // seconds
 }
 
 export interface UnisatConfig {
   url: string;
   unisatApiKey?: string;
+  timeout?: number; // seconds
 }

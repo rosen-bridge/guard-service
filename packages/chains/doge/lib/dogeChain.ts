@@ -474,25 +474,8 @@ class DogeChain extends AbstractUtxoChain<DogeTx, DogeUtxo> {
     signingStatus: SigningStatus = SigningStatus.Signed,
   ): Promise<ValidityStatus> => {
     const tx = Serializer.deserialize(transaction.txBytes);
-    for (let i = 0; i < tx.txInputs.length; i++) {
-      const boxId = getPsbtTxInputBoxId(tx.txInputs[i]);
-      if (!(await this.network.isBoxUnspentAndValid(boxId))) {
-        this.logger.info(
-          `Tx [${transaction.txId}] is invalid due to spending invalid input box [${boxId}] at index [${i}]`,
-        );
-        return {
-          isValid: false,
-          details: {
-            reason: `input [${i}] is spent or invalid`,
-            unexpected: false,
-          },
-        };
-      }
-    }
-    return {
-      isValid: true,
-      details: undefined,
-    };
+    const boxIds = tx.txInputs.map((input) => getPsbtTxInputBoxId(input));
+    return await this.checkInputsValidity(transaction.txId, boxIds);
   };
 
   /**

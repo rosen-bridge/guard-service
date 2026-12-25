@@ -1,4 +1,8 @@
-import { FailedError, ImpossibleBehavior } from '@rosen-chains/abstract-chain';
+import {
+  BoxStatus,
+  FailedError,
+  ImpossibleBehavior,
+} from '@rosen-chains/abstract-chain';
 
 import { BitcoinRunesRpcNetwork } from '../lib/bitcoinRunesRpcNetwork';
 import {
@@ -595,44 +599,168 @@ describe('BitcoinRunesRpcNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `BitcoinRunesRpcNetwork.isBoxUnspentAndValid` should return true when box is unspent
+     * mocks the next RPC call to resolve with given result and error
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mockRpc = (result: any, error: any = null) =>
+      mockAxiosPost(ClientType.RPC, { result, error, id: testData.requestId });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return unspent when box is unspent
      * @dependencies
      * @scenario
-     * - mock RPC axios to return 'gettxout' response
-     * - run test with unspent box index
-     * - check returned value
+     * - mock `gettxout` to return the output
+     * - run test
      * @expected
-     * - it should be true
+     * - it should return unspent
      */
-    it('should return true when box is unspent', async () => {
-      mockAxiosPost(ClientType.RPC, testData.txOutResponse);
+    it('return unspent when box is unspent', async () => {
+      mockRpc(testData.txOutResponse.result);
 
-      const boxId = `${testData.txId}.${0}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `BitcoinRunesRpcNetwork.isBoxUnspentAndValid` should return false when
-     * box is spent or invalid
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return spent when tx is mined and output is not in the utxo set
      * @dependencies
      * @scenario
-     * - mock RPC axios to return 'gettxout' response
-     * - run test with spent box index
-     * - check returned value
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
+     * - run test
      * @expected
-     * - it should be false
+     * - it should return spent
      */
-    it('should return false when box is spent or invalid', async () => {
-      mockAxiosPost(ClientType.RPC, testData.spentTxOutResponse);
+    it('return spent when tx is mined and output is not in the utxo set', async () => {
+      mockRpc(null);
+      mockRpc(testData.rawTransactionResponse.result);
 
-      const boxId = `${testData.txId}.${0}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return invalid when tx has no such output
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
+     * - run test with an out of range index
+     * @expected
+     * - it should return invalid
+     */
+    it('return invalid when tx has no such output', async () => {
+      mockRpc(null);
+      mockRpc(testData.rawTransactionResponse.result);
+
+      const result = await network.getBoxStatus(`${testData.txId}.100`);
+
+      expect(result).toEqual(BoxStatus.Invalid);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return unspent when tx is in mempool
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx without block
+     * - run test
+     * @expected
+     * - it should return unspent
+     */
+    it('return unspent when tx is in mempool', async () => {
+      mockRpc(null);
+      mockRpc({
+        ...testData.rawTransactionResponse.result,
+        blockhash: undefined,
+        confirmations: undefined,
+      });
+
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return not found when tx is in an orphaned block
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx with a block and no confirmations
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is in an orphaned block', async () => {
+      mockRpc(null);
+      mockRpc({ ...testData.rawTransactionResponse.result, confirmations: 0 });
+
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return not found when tx is unknown and error is in the body of a successful response
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -5
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is unknown and error is in the body of a successful response', async () => {
+      mockRpc(null);
+      mockRpc(null, { code: -5, message: 'test error' });
+
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should return not found when tx is unknown and response is failed
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to reject with error code -5
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is unknown and response is failed', async () => {
+      mockRpc(null);
+      mockAxiosPostToThrow(ClientType.RPC, {
+        response: { data: { error: { code: -5, message: 'test error' } } },
+      });
+
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `BitcoinRunesRpcNetwork.getBoxStatus` should throw error when tx request fails with another RPC error
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -32603
+     * - run test
+     * @expected
+     * - it should throw FailedError
+     */
+    it('throw error when tx request fails with another RPC error', async () => {
+      mockRpc(null);
+      mockRpc(null, { code: -32603, message: 'test error' });
+
+      await expect(network.getBoxStatus(`${testData.txId}.0`)).rejects.toThrow(
+        FailedError,
+      );
     });
   });
 

@@ -1,4 +1,4 @@
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { BoxStatus, FailedError } from '@rosen-chains/abstract-chain';
 
 import { HandshakeRpcNetwork } from '../lib/handshakeRpcNetwork';
 import {
@@ -212,88 +212,148 @@ describe('HandshakeRpcNetwork', () => {
     });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `HandshakeRpcNetwork.isBoxUnspentAndValid` should return true when box is unspent
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return unspent when box is unspent
      * @dependencies
      * @scenario
-     * - mock axios to return getTxOut response
-     * - run test with valid box id
-     * - check returned value
+     * - mock `gettxout` to return the output
+     * - run test
      * @expected
-     * - it should be true
+     * - it should return unspent
      */
-    it('should return true when box is unspent', async () => {
+    it('return unspent when box is unspent', async () => {
       mockAxiosPost(testData.getTxOutResponse);
 
       const network = new HandshakeRpcNetwork(URL);
-      const boxId = `${testData.txId}.0`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `HandshakeRpcNetwork.isBoxUnspentAndValid` should return false when
-     * box is spent (gettxout returns null)
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return spent when tx is mined and output is not in the utxo set
      * @dependencies
      * @scenario
-     * - mock axios to return null
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
      * - run test
-     * - check returned value
      * @expected
-     * - it should be false
+     * - it should return spent
      */
-    it('should return false when box is spent', async () => {
+    it('return spent when tx is mined and output is not in the utxo set', async () => {
       mockAxiosPost(null);
+      mockAxiosPost(testData.rpcTxResponse);
 
       const network = new HandshakeRpcNetwork(URL);
-      const boxId = `${testData.txId}.0`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `HandshakeRpcNetwork.isBoxUnspentAndValid` should return true when
-     * box has a non-zero covenant but is still unspent
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return invalid when tx has no such output
      * @dependencies
      * @scenario
-     * - mock axios to return getTxOut response with a non-zero covenant
-     * - run test
-     * - check returned value
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a mined tx
+     * - run test with an out of range index
      * @expected
-     * - it should be true because this function only checks unspent status
+     * - it should return invalid
      */
-    it('should return true when box has a non-zero covenant but is unspent', async () => {
-      mockAxiosPost(testData.getTxOutResponseWithNonZeroCovenant);
-
-      const network = new HandshakeRpcNetwork(URL);
-      const boxId = `${testData.txId}.0`;
-      const result = await network.isBoxUnspentAndValid(boxId);
-
-      expect(result).toEqual(true);
-    });
-
-    /**
-     * @target `HandshakeRpcNetwork.isBoxUnspentAndValid` should return false when
-     * tx is not found
-     * @dependencies
-     * @scenario
-     * - mock axios to return a null result
-     * - run test
-     * - check returned value
-     * @expected
-     * - it should be false
-     */
-    it('should return false when tx is not found', async () => {
+    it('return invalid when tx has no such output', async () => {
       mockAxiosPost(null);
+      mockAxiosPost(testData.rpcTxResponse);
 
       const network = new HandshakeRpcNetwork(URL);
-      const boxId = `${testData.txId}.0`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(`${testData.txId}.100`);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Invalid);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return unspent when tx is in mempool
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx without block
+     * - run test
+     * @expected
+     * - it should return unspent
+     */
+    it('return unspent when tx is in mempool', async () => {
+      mockAxiosPost(null);
+      mockAxiosPost({
+        ...testData.rpcTxResponse,
+        blockhash: undefined,
+        confirmations: undefined,
+      });
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.Unspent);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return not found when tx is in an orphaned block
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to return a tx with a block and no confirmations
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is in an orphaned block', async () => {
+      mockAxiosPost(null);
+      mockAxiosPost({ ...testData.rpcTxResponse, confirmations: 0 });
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getBoxStatus` should return not found when tx is unknown
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -1
+     * - run test
+     * @expected
+     * - it should return not found
+     */
+    it('return not found when tx is unknown', async () => {
+      mockAxiosPost(null);
+      mockAxiosPostRpcError(-1, 'test error');
+
+      const network = new HandshakeRpcNetwork(URL);
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.NotFound);
+    });
+
+    /**
+     * @target `HandshakeRpcNetwork.getBoxStatus` should throw error when tx request fails with another RPC error
+     * @dependencies
+     * @scenario
+     * - mock `gettxout` to return null
+     * - mock `getrawtransaction` to resolve with error code -32603
+     * - run test
+     * @expected
+     * - it should throw FailedError
+     */
+    it('throw error when tx request fails with another RPC error', async () => {
+      mockAxiosPost(null);
+      mockAxiosPostRpcError(-32603, 'test error');
+
+      const network = new HandshakeRpcNetwork(URL);
+
+      await expect(network.getBoxStatus(`${testData.txId}.0`)).rejects.toThrow(
+        FailedError,
+      );
     });
   });
 

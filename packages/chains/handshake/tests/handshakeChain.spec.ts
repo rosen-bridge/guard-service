@@ -580,72 +580,85 @@ describe('HandshakeChain', () => {
     const network = new TestHandshakeNetwork();
 
     /**
-     * @target HandshakeChain.isTxValid should return true when
-     * all tx inputs are valid
+     * @target HandshakeChain.isTxValid should return true when all inputs are valid
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as valid for all inputs of a mocked
-     *   transaction
+     * - mock `checkInputsValidity` to return valid
      * - run test
      * - check returned value
      * - check if function got called
      * @expected
      * - it should return true with no details
-     * - `isBoxUnspentAndValidSpy` should have been called with tx input ids
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return true when all tx inputs are valid', async () => {
-      const payment1 = HandshakeTransaction.fromJson(
+    it('should return true when all inputs are valid', async () => {
+      // mock PaymentTransaction
+      const paymentTx = HandshakeTransaction.fromJson(
         testData.transaction0PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(true);
-
+      // mock `checkInputsValidity`
       const handshakeChain = await testUtils.generateChainObject(network);
-      const result = await handshakeChain.isTxValid(payment1);
+      const inputsValidity = { isValid: true, details: undefined };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(handshakeChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
 
-      expect(result).toEqual({
-        isValid: true,
-        details: undefined,
-      });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
-        testData.transaction0Input0BoxId,
+      // run test
+      const result = await handshakeChain.isTxValid(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(inputsValidity);
+
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        [testData.transaction0Input0BoxId],
       );
     });
 
     /**
-     * @target HandshakeChain.isTxValid should return false when at least one input
-     * is invalid
+     * @target HandshakeChain.isTxValid should return false when inputs are not valid
      * @dependencies
      * @scenario
      * - mock PaymentTransaction
-     * - mock a network object to return as invalid for first input
+     * - mock `checkInputsValidity` to return invalid
      * - run test
      * - check returned value
+     * - check if function got called
      * @expected
-     * - it should return false and as expected invalidation
+     * - it should return the mocked invalidation
+     * - `checkInputsValidity` should have been called with tx id and all input ids
      */
-    it('should return false when at least one input is invalid', async () => {
-      const payment1 = HandshakeTransaction.fromJson(
+    it('should return false when inputs are not valid', async () => {
+      // mock PaymentTransaction
+      const paymentTx = HandshakeTransaction.fromJson(
         testData.transaction0PaymentTransaction,
       );
 
-      const isBoxUnspentAndValidSpy = vi.spyOn(network, 'isBoxUnspentAndValid');
-      isBoxUnspentAndValidSpy.mockResolvedValue(false);
-
+      // mock `checkInputsValidity`
       const handshakeChain = await testUtils.generateChainObject(network);
-      const result = await handshakeChain.isTxValid(payment1);
-
-      expect(result).toEqual({
+      const inputsValidity = {
         isValid: false,
-        details: {
-          reason: expect.any(String),
-          unexpected: false,
-        },
-      });
-      expect(isBoxUnspentAndValidSpy).toHaveBeenCalledExactlyOnceWith(
-        testData.transaction0Input0BoxId,
+        details: { reason: 'test reason', unexpected: false },
+      };
+      const checkInputsValiditySpy = vi
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .spyOn(handshakeChain as any, 'checkInputsValidity')
+        .mockResolvedValue(inputsValidity);
+
+      // run test
+      const result = await handshakeChain.isTxValid(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(inputsValidity);
+
+      // check if function got called
+      expect(checkInputsValiditySpy).toHaveBeenCalledExactlyOnceWith(
+        paymentTx.txId,
+        [testData.transaction0Input0BoxId],
       );
     });
   });

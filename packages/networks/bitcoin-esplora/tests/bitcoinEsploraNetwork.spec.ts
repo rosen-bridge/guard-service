@@ -1,4 +1,4 @@
-import { FailedError } from '@rosen-chains/abstract-chain';
+import { BoxStatus, FailedError } from '@rosen-chains/abstract-chain';
 
 import BitcoinEsploraNetwork from '../lib/bitcoinEsploraNetwork';
 import {
@@ -292,30 +292,59 @@ describe('BitcoinEsploraNetwork', () => {
 
       expect(result).toEqual([]);
     });
+
+    /**
+     * @target `BitcoinEsploraNetwork.getAddressBoxes` should exclude mempool utxos
+     * @dependencies
+     * @scenario
+     * - mock axios to return address utxo info with an additional unconfirmed utxo
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should be only the confirmed utxos
+     */
+    it('should exclude mempool utxos', async () => {
+      mockAxiosGet([
+        {
+          ...testData.addressUtxoResponse[0],
+          vout: 10,
+          status: { confirmed: false },
+        },
+        ...testData.addressUtxoResponse,
+      ]);
+
+      const result = await network.getAddressBoxes(
+        testData.lockAddress,
+        0,
+        100,
+      );
+
+      expect(result).toEqual(testData.addressUtxos);
+    });
   });
 
-  describe('isBoxUnspentAndValid', () => {
+  describe('getBoxStatus', () => {
     /**
-     * @target `BitcoinEsploraNetwork.isBoxUnspentAndValid` should return true when box is unspent
+     * @target `BitcoinEsploraNetwork.getBoxStatus` should return unspent when box is unspent
      * @dependencies
      * @scenario
      * - mock axios to return tx outspends
      * - run test with unspent box index
      * - check returned value
      * @expected
-     * - it should be true
+     * - it should be unspent
      */
-    it('should return true when box is unspent', async () => {
+    it('should return unspent when box is unspent', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
 
       const boxId = `${testData.txId}.${1}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(true);
+      expect(result).toEqual(BoxStatus.Unspent);
     });
 
     /**
-     * @target `BitcoinEsploraNetwork.isBoxUnspentAndValid` should return false when
+     * @target `BitcoinEsploraNetwork.getBoxStatus` should return spent when
      * box is spent
      * @dependencies
      * @scenario
@@ -323,19 +352,19 @@ describe('BitcoinEsploraNetwork', () => {
      * - run test with spent box index
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be spent
      */
-    it('should return false when box is spent', async () => {
+    it('should return spent when box is spent', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
 
       const boxId = `${testData.txId}.${0}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Spent);
     });
 
     /**
-     * @target `BitcoinEsploraNetwork.isBoxUnspentAndValid` should return false when
+     * @target `BitcoinEsploraNetwork.getBoxStatus` should return not found when
      * tx is not found
      * @dependencies
      * @scenario
@@ -343,9 +372,9 @@ describe('BitcoinEsploraNetwork', () => {
      * - run test
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be not found
      */
-    it('should return false when tx is not found', async () => {
+    it('should return not found when tx is not found', async () => {
       mockAxiosGetToThrow({
         response: {
           status: 404,
@@ -354,13 +383,13 @@ describe('BitcoinEsploraNetwork', () => {
       });
 
       const boxId = `${testData.txId}.${1}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.NotFound);
     });
 
     /**
-     * @target `BitcoinEsploraNetwork.isBoxUnspentAndValid` should return false when
+     * @target `BitcoinEsploraNetwork.getBoxStatus` should return invalid when
      * box index is more than number of tx outputs
      * @dependencies
      * @scenario
@@ -368,15 +397,36 @@ describe('BitcoinEsploraNetwork', () => {
      * - run test with invalid box index
      * - check returned value
      * @expected
-     * - it should be false
+     * - it should be invalid
      */
-    it('should return false when box index is more than number of tx outputs', async () => {
+    it('should return invalid when box index is more than number of tx outputs', async () => {
       mockAxiosGet(testData.txOutspendsResponse);
 
       const boxId = `${testData.txId}.${3}`;
-      const result = await network.isBoxUnspentAndValid(boxId);
+      const result = await network.getBoxStatus(boxId);
 
-      expect(result).toEqual(false);
+      expect(result).toEqual(BoxStatus.Invalid);
+    });
+
+    /**
+     * @target `BitcoinEsploraNetwork.getBoxStatus` should return unspent when
+     * box is spent only in mempool
+     * @dependencies
+     * @scenario
+     * - mock axios to return tx outspends with an unconfirmed spending tx
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should be unspent
+     */
+    it('should return unspent when box is spent only in mempool', async () => {
+      mockAxiosGet([
+        { ...testData.txOutspendsResponse[0], status: { confirmed: false } },
+      ]);
+
+      const result = await network.getBoxStatus(`${testData.txId}.0`);
+
+      expect(result).toEqual(BoxStatus.Unspent);
     });
   });
 
