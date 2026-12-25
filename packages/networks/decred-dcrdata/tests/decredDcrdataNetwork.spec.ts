@@ -183,6 +183,92 @@ describe('DecredDcrdataNetwork', () => {
 
       expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
       expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
+
+      // HTTP 400 is malformed input / backend error and must throw FailedError (never silently return -1)
+      getMock.mockRejectedValueOnce({
+        response: { status: 400, data: 'bad request' },
+      });
+      await expect(network.getTxConfirmation(testData.txId1)).rejects.toThrow(
+        FailedError,
+      );
+    });
+
+    /**
+     * @target `DecredDcrdataNetwork` should reject non-hex hashes/txids before issuing HTTP requests and reject mismatched response IDs or broken chain linkage
+     * @dependencies
+     * - mocked axios get
+     * @scenario
+     * - pass traversal/non-hex ids, mismatched response hash/txid, and voting blocks with wrong previousblockhash or height
+     * @expected
+     * - rejects invalid hex without calling client.get, throws FailedError on response ID mismatch, and returns -1 on broken chain linkage
+     */
+    it('should validate hex ids before HTTP calls and verify response IDs and chain linkage', async () => {
+      await expect(network.getBlockTransactionIds('../best')).rejects.toThrow(
+        FailedError,
+      );
+      await expect(network.getTxConfirmation('not-a-hex-txid')).rejects.toThrow(
+        FailedError,
+      );
+      await expect(network.isTxInMempool('../mempool')).rejects.toThrow(
+        FailedError,
+      );
+      expect(getMock).not.toHaveBeenCalled();
+
+      // Mismatched verbose block hash -> throws FailedError
+      getMock.mockResolvedValueOnce({
+        data: { ...testData.verboseBlock101Approve, hash: testData.hash100 },
+      });
+      await expect(
+        network.getBlockInfo(testData.hash101Approve),
+      ).rejects.toThrow(FailedError);
+
+      // Mismatched txid -> throws FailedError
+      getMock.mockResolvedValueOnce({
+        data: { ...testData.nativeRegularTx, txid: testData.txId2 },
+      });
+      await expect(network.getTxConfirmation(testData.txId1)).rejects.toThrow(
+        FailedError,
+      );
+
+      // Broken votingBlock.previousblockhash -> returns -1
+      getMock.mockImplementation(async (path: string) => {
+        if (path === `/api/tx/${testData.txId1}`) {
+          return { data: testData.nativeRegularTx };
+        }
+        if (path === `/api/block/hash/${testData.hash100}/verbose`) {
+          return { data: testData.verboseBlock100 };
+        }
+        if (path === `/api/block/hash/${testData.hash101Approve}/verbose`) {
+          return {
+            data: {
+              ...testData.verboseBlock101Approve,
+              previousblockhash: testData.hash99,
+            },
+          };
+        }
+        throw new Error(`Unexpected path: ${path}`);
+      });
+      expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
+
+      // Broken votingBlock.height -> returns -1
+      getMock.mockImplementation(async (path: string) => {
+        if (path === `/api/tx/${testData.txId1}`) {
+          return { data: testData.nativeRegularTx };
+        }
+        if (path === `/api/block/hash/${testData.hash100}/verbose`) {
+          return { data: testData.verboseBlock100 };
+        }
+        if (path === `/api/block/hash/${testData.hash101Approve}/verbose`) {
+          return {
+            data: {
+              ...testData.verboseBlock101Approve,
+              height: 102,
+            },
+          };
+        }
+        throw new Error(`Unexpected path: ${path}`);
+      });
+      expect(await network.getTxConfirmation(testData.txId1)).toBe(-1);
     });
 
     /**
@@ -353,6 +439,45 @@ describe('DecredDcrdataNetwork', () => {
         { txId: testData.txId2, index: 0, value: 100_000_000n, tree: 0 },
       ]);
       expect(paged).toStrictEqual([boxes[1]]);
+
+      // Duplicate outpoints are deduplicated and malformed satoshis throw FailedError
+      getMock.mockResolvedValueOnce({
+        data: [testData.insightUtxos[0], { ...testData.insightUtxos[0] }],
+      });
+      expect(
+        await network.getAddressAssets(testData.lockAddress),
+      ).toStrictEqual({ nativeToken: 100_000_000n, tokens: [] });
+
+      getMock.mockResolvedValueOnce({
+        data: [{ ...testData.insightUtxos[0], satoshis: -100 }],
+      });
+      await expect(
+        network.getAddressAssets(testData.lockAddress),
+      ).rejects.toThrow(FailedError);
+
+      getMock.mockResolvedValueOnce({
+        data: [{ ...testData.insightUtxos[0], satoshis: 12.5 }],
+      });
+      await expect(
+        network.getAddressAssets(testData.lockAddress),
+      ).rejects.toThrow(FailedError);
+
+      // Inside withBlockCache, getAddressAssets + getAddressBoxes share a single /utxo HTTP fetch
+      getMock.mockClear();
+      getMock.mockResolvedValue({ data: testData.insightUtxos });
+      await network.withBlockCache(async () => {
+        const cachedAssets = await network.getAddressAssets(
+          testData.lockAddress,
+        );
+        const cachedBoxes = await network.getAddressBoxes(
+          testData.lockAddress,
+          0,
+          10,
+        );
+        expect(cachedAssets.nativeToken).toBe(125_000_000n);
+        expect(cachedBoxes).toHaveLength(2);
+      });
+      expect(getMock).toHaveBeenCalledTimes(1);
     });
 
     /**
@@ -515,14 +640,20 @@ describe('DecredDcrdataNetwork', () => {
         networkWithSaved.getUtxo(`${unsignedTxId}.0`),
       ).rejects.toThrow(FailedError);
 
-      // getFeeRatio: 0.0001 DCR/kB -> 10 atoms/B, 0.00025 -> 25 atoms/B, <=0 -> fallback 10
+      // getFeeRatio: 0.0001 -> 10, 0.00025 -> 25, sub-atom float -> 10, <=0 / non-object -> fallback 10, >1 DCR/kB -> FailedError
       getMock
         .mockResolvedValueOnce({ data: { '6': 0.0001 } })
         .mockResolvedValueOnce({ data: { '6': 0.00025 } })
-        .mockResolvedValueOnce({ data: { '6': -1 } });
+        .mockResolvedValueOnce({ data: { '6': 0.000100004 } })
+        .mockResolvedValueOnce({ data: { '6': -1 } })
+        .mockResolvedValueOnce({ data: null })
+        .mockResolvedValueOnce({ data: { '6': 2.5 } });
       expect(await network.getFeeRatio()).toBe(10);
       expect(await network.getFeeRatio()).toBe(25);
+      expect(await network.getFeeRatio()).toBe(10);
       expect(await network.getFeeRatio()).toBe(DECRED_MINIMUM_FEE_RATIO);
+      expect(await network.getFeeRatio()).toBe(DECRED_MINIMUM_FEE_RATIO);
+      await expect(network.getFeeRatio()).rejects.toThrow(FailedError);
 
       // submitTransaction
       postMock.mockResolvedValueOnce({ data: { txid: testData.txId1 } });
@@ -563,6 +694,9 @@ describe('DecredDcrdataNetwork', () => {
         if (path === `/api/block/hash/${testData.hash101Approve}/verbose`) {
           return { data: testData.verboseBlock101Approve };
         }
+        if (path === `/api/block/hash/${testData.hash100}/verbose`) {
+          return { data: testData.verboseBlock100 };
+        }
         if (path === `/api/block/hash/${testData.hash100}/tx`) {
           return { data: testData.block100Txs };
         }
@@ -587,14 +721,20 @@ describe('DecredDcrdataNetwork', () => {
         expect(
           (await network.getBlockInfo(testData.hash101Approve)).height,
         ).toBe(100);
+        // getTxConfirmation reuses cached /api/tx/{txId} and cached /verbose for hash101Approve
+        expect(await network.getTxConfirmation(testData.txId1)).toBe(6);
       });
 
       const verboseCalls = getMock.mock.calls.filter(
         ([path]) =>
           path === `/api/block/hash/${testData.hash101Approve}/verbose`,
       );
+      const txCalls = getMock.mock.calls.filter(
+        ([path]) => path === `/api/tx/${testData.txId1}`,
+      );
       expect(verboseCalls).toHaveLength(1);
-      expect(getMock).toHaveBeenCalledTimes(3);
+      expect(txCalls).toHaveLength(1);
+      expect(getMock).toHaveBeenCalledTimes(4);
 
       // Outside withBlockCache, a new lookup fetches fresh data
       await network.getBlockInfo(testData.hash101Approve);
@@ -681,6 +821,32 @@ describe('DecredDcrdataNetwork', () => {
       expect(
         await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.0`),
       ).toBe(true);
+
+      // Signed saved tx disapproved/orphaned on Insight (confirmations < 0) -> false
+      getMock.mockResolvedValueOnce({
+        data: {
+          txid: signedTxId,
+          confirmations: -1,
+          vout: [{ value: 0.5, n: 0, spentTxId: null }],
+        },
+      });
+      expect(
+        await networkWithSaved.isInputBoxValidForPayment(`${signedTxId}.0`),
+      ).toBe(false);
+
+      // Signed saved tx with corrupted txBytes -> returns false cleanly (no throw)
+      const corruptNetwork = new DecredDcrdataNetwork(
+        'https://data.dcr.pw',
+        undefined,
+        async () =>
+          ({
+            txId: signedTxId,
+            txBytes: new Uint8Array([0xff, 0xff]),
+          }) as never,
+      );
+      expect(
+        await corruptNetwork.isInputBoxValidForPayment(`${signedTxId}.0`),
+      ).toBe(false);
 
       // Signed saved tx already spent on Insight -> false
       getMock.mockResolvedValueOnce({

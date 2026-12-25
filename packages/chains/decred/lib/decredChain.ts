@@ -55,11 +55,13 @@ import {
 import DecredTransaction from './decredTransaction';
 import {
   estimateSignedTxSizeForCounts,
+  estimateSignedTxSizeFromOutputBytes,
   estimateTxFee,
   getTxInputBoxId,
   isStakeOrTreasuryScriptBytes,
   isStakeOrTreasuryScriptHex,
   isTxSigned,
+  outputSerializedSize,
 } from './decredUtils';
 import AbstractDecredNetwork from './network/abstractDecredNetwork';
 import Serializer from './serializer';
@@ -67,6 +69,17 @@ import { DecredConfigs, DecredTx, DecredUtxo } from './types';
 
 const SUPPORTED_PAYOUT_KINDS = new Set(['pubkeyhash-ecdsa', 'scripthash']);
 const HEX_REGEX = /^[0-9a-f]+$/i;
+
+const assertEvenHex = (hex: string, label: string): void => {
+  if (
+    typeof hex !== 'string' ||
+    hex.length === 0 ||
+    hex.length % 2 !== 0 ||
+    !HEX_REGEX.test(hex)
+  ) {
+    throw new Error(`Invalid hex string for ${label}`);
+  }
+};
 
 class DecredChain extends AbstractUtxoChain<DecredTx, DecredUtxo> {
   declare network: AbstractDecredNetwork;
@@ -146,177 +159,190 @@ class DecredChain extends AbstractUtxoChain<DecredTx, DecredUtxo> {
       }
     }
 
-    const feeRatio = await this.network.getFeeRatio();
+    return this.network.withBlockCache(async () => {
+      const feeRatio = await this.network.getFeeRatio();
 
-    const requiredAssets = order
-      .map((item) => item.assets)
-      .reduce(ChainUtils.sumAssetBalance, {
-        nativeToken: 0n,
-        tokens: [],
+      const requiredAssets = order
+        .map((item) => item.assets)
+        .reduce(ChainUtils.sumAssetBalance, {
+          nativeToken: 0n,
+          tokens: [],
+        });
+      this.logger.debug(
+        `Required assets: ${JsonBigInt.stringify(requiredAssets)}`,
+      );
+
+      if (!(await this.hasLockAddressEnoughAssets(requiredAssets))) {
+        const neededDcr = this.unwrapDcr(requiredAssets.nativeToken);
+        throw new NotEnoughAssetsError(
+          `Locked assets cannot cover required assets. DCR: ${neededDcr.amount.toString()}`,
+        );
+      }
+
+      const forbiddenBoxIds = unsignedTransactions.flatMap((paymentTx) => {
+        const tx = Serializer.deserialize(paymentTx.txBytes);
+        return tx.inputs.map((inp) => getTxInputBoxId(inp));
       });
-    this.logger.debug(
-      `Required assets: ${JsonBigInt.stringify(requiredAssets)}`,
-    );
 
-    if (!(await this.hasLockAddressEnoughAssets(requiredAssets))) {
-      const neededDcr = this.unwrapDcr(requiredAssets.nativeToken);
-      throw new NotEnoughAssetsError(
-        `Locked assets cannot cover required assets. DCR: ${neededDcr.amount.toString()}`,
-      );
-    }
-
-    const forbiddenBoxIds = unsignedTransactions.flatMap((paymentTx) => {
-      const tx = Serializer.deserialize(paymentTx.txBytes);
-      return tx.inputs.map((inp) => getTxInputBoxId(inp));
-    });
-
-    const finalizedSignedTxs: Array<Transaction> = [];
-    for (const serializedTx of serializedSignedTransactions) {
-      const tx = Serializer.deserialize(
-        new Uint8Array(Buffer.from(serializedTx, 'hex')),
-      );
-      if (isTxSigned(tx)) {
-        finalizedSignedTxs.push(tx);
-      } else {
-        for (const inp of tx.inputs) {
-          forbiddenBoxIds.push(getTxInputBoxId(inp));
+      const finalizedSignedTxs: Array<Transaction> = [];
+      for (const serializedTx of serializedSignedTransactions) {
+        assertEvenHex(serializedTx, 'serializedSignedTransaction');
+        const tx = Serializer.deserialize(
+          new Uint8Array(Buffer.from(serializedTx, 'hex')),
+        );
+        if (isTxSigned(tx)) {
+          finalizedSignedTxs.push(tx);
+        } else {
+          for (const inp of tx.inputs) {
+            forbiddenBoxIds.push(getTxInputBoxId(inp));
+          }
         }
       }
-    }
 
-    const trackMap = this.getTransactionsBoxMapping(
-      finalizedSignedTxs,
-      this.configs.addresses.lock,
-    );
+      const trackMap = this.getTransactionsBoxMapping(
+        finalizedSignedTxs,
+        this.configs.addresses.lock,
+      );
 
-    const getAddressBoxes = this.network.getAddressBoxes;
-    const lockAddress = this.configs.addresses.lock;
-    async function* generator() {
-      // Fetch the full sorted approved UTXO snapshot once instead of re-downloading per 10-item page
-      const snapshot = await getAddressBoxes(
-        lockAddress,
+      const getAddressBoxes = this.network.getAddressBoxes;
+      const lockAddress = this.configs.addresses.lock;
+      async function* generator() {
+        // Fetch the full sorted approved UTXO snapshot once instead of re-downloading per 10-item page
+        const snapshot = await getAddressBoxes(
+          lockAddress,
+          0,
+          Number.MAX_SAFE_INTEGER,
+        );
+        if (snapshot.length > 0) {
+          yield* snapshot;
+        }
+        return undefined;
+      }
+      const utxoIterator = generator();
+
+      // Precompute exact recipient output scripts and byte sizes so boxSelection fee matches estimateTxFee in O(1)
+      const orderOutputScripts = order.map((payment) =>
+        addressToScript(payment.address, mainnet),
+      );
+      const baseOutputsSize = orderOutputScripts.reduce(
+        (sum, script) => sum + outputSerializedSize(script.length),
         0,
-        Number.MAX_SAFE_INTEGER,
       );
-      if (snapshot.length > 0) {
-        yield* snapshot;
-      }
-      return undefined;
-    }
-    const utxoIterator = generator();
-
-    // Precompute exact recipient output scripts so boxSelection fee matches estimateTxFee byte-for-byte
-    const orderOutputScripts = order.map((payment) =>
-      addressToScript(payment.address, mainnet),
-    );
-    const estimateFee: NonNullable<
-      Parameters<BitcoinBoxSelection['getCoveringBoxes']>[6]
-    > = (selectedBoxes, changeBoxesCount) => {
-      const outputScriptLengths = orderOutputScripts.map((s) => s.length);
-      for (let i = 0; i < changeBoxesCount; i++) {
-        outputScriptLengths.push(this.lockScriptBytes.length);
-      }
-      const estimatedSize = estimateSignedTxSizeForCounts(
-        selectedBoxes.length,
-        outputScriptLengths,
+      const changeOutputSize = outputSerializedSize(
+        this.lockScriptBytes.length,
       );
-      return BigInt(Math.ceil(estimatedSize * feeRatio));
-    };
-
-    const unwrappedRequiredAssets = ChainUtils.unwrapAssetBalance(
-      requiredAssets,
-      this.tokenMap,
-      this.NATIVE_TOKEN_ID,
-      this.CHAIN,
-    );
-    const coveredBoxes = await this.boxSelection.getCoveringBoxes(
-      unwrappedRequiredAssets,
-      forbiddenBoxIds,
-      trackMap,
-      utxoIterator,
-      MINIMUM_UTXO_VALUE,
-      undefined,
-      estimateFee,
-    );
-    if (!coveredBoxes.covered) {
-      throw new NotEnoughValidBoxesError(
-        `Available boxes did not cover required assets. Uncovered DCR: ${coveredBoxes.uncoveredAssets?.nativeToken.toString()}`,
-      );
-    }
-
-    const tx = new Transaction();
-    tx.version = DECRED_TX_VERSION;
-    tx.lockTime = 0;
-    tx.expiry = DECRED_NO_EXPIRY;
-
-    const normalizedBoxes: Array<DecredUtxo> = coveredBoxes.boxes.map((box) => {
-      const utxo = box as DecredUtxo;
-      const normalized: DecredUtxo = {
-        txId: utxo.txId,
-        index: utxo.index,
-        value: BigInt(utxo.value),
-        tree: utxo.tree ?? DECRED_TX_TREE_REGULAR,
+      const estimateFee: NonNullable<
+        Parameters<BitcoinBoxSelection['getCoveringBoxes']>[6]
+      > = (selectedBoxes, changeBoxesCount) => {
+        const estimatedSize = estimateSignedTxSizeFromOutputBytes(
+          selectedBoxes.length,
+          orderOutputScripts.length + changeBoxesCount,
+          baseOutputsSize + changeBoxesCount * changeOutputSize,
+        );
+        return BigInt(Math.ceil(estimatedSize * feeRatio));
       };
-      tx.addInput(
-        outPointFromTxid(normalized.txId, normalized.index, normalized.tree),
-        {
-          sequence: MAX_SEQUENCE,
-          valueIn: normalized.value,
-          blockHeight: NULL_BLOCK_HEIGHT,
-          blockIndex: NULL_BLOCK_INDEX,
+
+      const unwrappedRequiredAssets = ChainUtils.unwrapAssetBalance(
+        requiredAssets,
+        this.tokenMap,
+        this.NATIVE_TOKEN_ID,
+        this.CHAIN,
+      );
+      const coveredBoxes = await this.boxSelection.getCoveringBoxes(
+        unwrappedRequiredAssets,
+        forbiddenBoxIds,
+        trackMap,
+        utxoIterator,
+        MINIMUM_UTXO_VALUE,
+        undefined,
+        estimateFee,
+      );
+      if (!coveredBoxes.covered) {
+        throw new NotEnoughValidBoxesError(
+          `Available boxes did not cover required assets. Uncovered DCR: ${coveredBoxes.uncoveredAssets?.nativeToken.toString()}`,
+        );
+      }
+
+      const tx = new Transaction();
+      tx.version = DECRED_TX_VERSION;
+      tx.lockTime = 0;
+      tx.expiry = DECRED_NO_EXPIRY;
+
+      const normalizedBoxes: Array<DecredUtxo> = coveredBoxes.boxes.map(
+        (box) => {
+          const utxo = box as DecredUtxo;
+          const normalized: DecredUtxo = {
+            txId: utxo.txId,
+            index: utxo.index,
+            value: BigInt(utxo.value),
+            tree: utxo.tree ?? DECRED_TX_TREE_REGULAR,
+          };
+          tx.addInput(
+            outPointFromTxid(
+              normalized.txId,
+              normalized.index,
+              normalized.tree,
+            ),
+            {
+              sequence: MAX_SEQUENCE,
+              valueIn: normalized.value,
+              blockHeight: NULL_BLOCK_HEIGHT,
+              blockIndex: NULL_BLOCK_INDEX,
+            },
+          );
+          return normalized;
         },
       );
-      return normalized;
-    });
 
-    let remainingDcr = normalizedBoxes.reduce(
-      (sum, box) => sum + box.value,
-      0n,
-    );
-    this.logger.debug(`Input DCR: ${remainingDcr}`);
-
-    order.forEach((payment, idx) => {
-      const orderDcr = this.unwrapDcr(payment.assets.nativeToken).amount;
-      remainingDcr -= orderDcr;
-      tx.addOutput(orderDcr, orderOutputScripts[idx], DECRED_SCRIPT_VERSION);
-    });
-
-    // Add placeholder change output, estimate final signed fee, then set change value
-    tx.addOutput(0n, this.lockScriptBytes, DECRED_SCRIPT_VERSION);
-    const estimatedSignedSize = estimateSignedTxSizeForCounts(
-      tx.inputs.length,
-      tx.outputs.map((o) => o.pkScript.length),
-    );
-    if (estimatedSignedSize > DECRED_MAX_STANDARD_TX_SIZE) {
-      throw new Error(
-        `Generated Decred transaction estimated signed size [${estimatedSignedSize}] exceeds standard relay limit [${DECRED_MAX_STANDARD_TX_SIZE}] bytes`,
+      let remainingDcr = normalizedBoxes.reduce(
+        (sum, box) => sum + box.value,
+        0n,
       );
-    }
-    const estimatedFee = estimateTxFee(tx, feeRatio);
-    this.logger.debug(`Estimated fee: ${estimatedFee}`);
+      this.logger.debug(`Input DCR: ${remainingDcr}`);
 
-    remainingDcr -= estimatedFee;
-    if (remainingDcr < MINIMUM_UTXO_VALUE) {
-      throw new Error(
-        `Insufficient funds: remaining DCR [${remainingDcr}] cannot cover minimum UTXO value [${MINIMUM_UTXO_VALUE}] after estimated fee [${estimatedFee}]`,
+      order.forEach((payment, idx) => {
+        const orderDcr = this.unwrapDcr(payment.assets.nativeToken).amount;
+        remainingDcr -= orderDcr;
+        tx.addOutput(orderDcr, orderOutputScripts[idx], DECRED_SCRIPT_VERSION);
+      });
+
+      // Add placeholder change output, estimate final signed fee, then set change value
+      tx.addOutput(0n, this.lockScriptBytes, DECRED_SCRIPT_VERSION);
+      const estimatedSignedSize = estimateSignedTxSizeForCounts(
+        tx.inputs.length,
+        tx.outputs.map((o) => o.pkScript.length),
       );
-    }
-    tx.outputs[tx.outputs.length - 1].value = remainingDcr;
+      if (estimatedSignedSize > DECRED_MAX_STANDARD_TX_SIZE) {
+        throw new Error(
+          `Generated Decred transaction estimated signed size [${estimatedSignedSize}] exceeds standard relay limit [${DECRED_MAX_STANDARD_TX_SIZE}] bytes`,
+        );
+      }
+      const estimatedFee = estimateTxFee(tx, feeRatio);
+      this.logger.debug(`Estimated fee: ${estimatedFee}`);
 
-    const txId = tx.txid();
-    const txBytes = Serializer.serialize(tx);
-    const decredTx = new DecredTransaction(
-      txId,
-      eventId,
-      txBytes,
-      txType,
-      normalizedBoxes.map((box) => JsonBigInt.stringify(box)),
-    );
+      remainingDcr -= estimatedFee;
+      if (remainingDcr < MINIMUM_UTXO_VALUE) {
+        throw new Error(
+          `Insufficient funds: remaining DCR [${remainingDcr}] cannot cover minimum UTXO value [${MINIMUM_UTXO_VALUE}] after estimated fee [${estimatedFee}]`,
+        );
+      }
+      tx.outputs[tx.outputs.length - 1].value = remainingDcr;
 
-    this.logger.info(
-      `Decred transaction [${txId}] as type [${txType}] generated for event [${eventId}]`,
-    );
-    return [decredTx];
+      const txId = tx.txid();
+      const txBytes = Serializer.serialize(tx);
+      const decredTx = new DecredTransaction(
+        txId,
+        eventId,
+        txBytes,
+        txType,
+        normalizedBoxes.map((box) => JsonBigInt.stringify(box)),
+      );
+
+      this.logger.info(
+        `Decred transaction [${txId}] as type [${txType}] generated for event [${eventId}]`,
+      );
+      return [decredTx];
+    });
   };
 
   /**
@@ -810,6 +836,7 @@ class DecredChain extends AbstractUtxoChain<DecredTx, DecredUtxo> {
   rawTxToPaymentTransaction = async (
     rawHex: string,
   ): Promise<PaymentTransaction> => {
+    assertEvenHex(rawHex, 'rawTx');
     const tx = Serializer.deserialize(
       new Uint8Array(Buffer.from(rawHex, 'hex')),
     );
@@ -983,7 +1010,7 @@ class DecredChain extends AbstractUtxoChain<DecredTx, DecredUtxo> {
             return false;
           }
           if (
-            liveUtxo.scriptPubKey !== undefined &&
+            !liveUtxo.scriptPubKey ||
             liveUtxo.scriptPubKey.toLowerCase() !== this.lockScript
           ) {
             this.logger.warn(

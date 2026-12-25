@@ -35,9 +35,24 @@ import {
   InsightUtxo,
 } from './types';
 
-const NOT_FOUND_STATUSES = new Set([400, 404, 422]);
+const NOT_FOUND_STATUSES = new Set([404, 422]);
 const TXID_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const DIGITS_REGEX = /^\d+$/;
+const DECRED_MAX_FEE_RATE = 1; // DCR/kB (100,000 atoms/byte safety ceiling)
+const MAX_DECRED_ATOMS = 2_100_000_000_000_000n;
+
+interface RequestCacheStore {
+  verboseBlocks: Map<string, DcrdataVerboseBlock>;
+  nativeTxs: Map<string, DcrdataNativeTx>;
+  addressUtxos: Map<string, Array<InsightUtxo>>;
+}
+
+const assertHexId = (value: string, label: string): string => {
+  if (typeof value !== 'string' || !TXID_HEX_REGEX.test(value)) {
+    throw new FailedError(`Invalid Decred ${label} [${value}]`);
+  }
+  return value;
+};
 
 const parseBoxId = (
   boxId: string,
@@ -59,10 +74,9 @@ const parseBoxId = (
 
 class DecredDcrdataNetwork extends AbstractDecredNetwork {
   protected client: RateLimitedAxiosClass;
-  private verboseBlockStore = new AsyncLocalStorage<
-    Map<string, DcrdataVerboseBlock>
-  >();
+  private requestCacheStore = new AsyncLocalStorage<RequestCacheStore>();
   private inFlightVerbose = new Map<string, Promise<DcrdataVerboseBlock>>();
+  private inFlightTx = new Map<string, Promise<DcrdataNativeTx>>();
 
   constructor(
     url: string,
@@ -96,15 +110,22 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
   };
 
   /**
-   * runs `fn` inside a request-scoped `/verbose` block cache so repeated lookups of the
-   * same block hash within a single verification sweep share one HTTP response
+   * runs `fn` inside a request-scoped cache so repeated lookups of the same verbose block,
+   * native tx, or address UTXO snapshot within a single sweep share one HTTP response
    * @param fn async callback to execute within the cache scope
    */
   withBlockCache = async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (this.verboseBlockStore.getStore()) {
+    if (this.requestCacheStore.getStore()) {
       return fn();
     }
-    return this.verboseBlockStore.run(new Map(), fn);
+    return this.requestCacheStore.run(
+      {
+        verboseBlocks: new Map(),
+        nativeTxs: new Map(),
+        addressUtxos: new Map(),
+      },
+      fn,
+    );
   };
 
   /**
@@ -115,23 +136,79 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
   private fetchVerboseBlockRaw = async (
     blockHash: string,
   ): Promise<DcrdataVerboseBlock> => {
-    const scoped = this.verboseBlockStore.getStore();
-    const cached = scoped?.get(blockHash);
+    assertHexId(blockHash, 'block hash');
+    const cacheKey = blockHash.toLowerCase();
+    const scoped = this.requestCacheStore.getStore()?.verboseBlocks;
+    const cached = scoped?.get(cacheKey);
     if (cached) {
       return cached;
     }
-    let pending = this.inFlightVerbose.get(blockHash);
+    let pending = this.inFlightVerbose.get(cacheKey);
     if (!pending) {
       pending = this.client
         .get<DcrdataVerboseBlock>(`/api/block/hash/${blockHash}/verbose`)
-        .then((res) => res.data)
+        .then((res) => {
+          const block = res.data;
+          if (
+            !block ||
+            typeof block !== 'object' ||
+            typeof block.hash !== 'string' ||
+            block.hash.toLowerCase() !== cacheKey
+          ) {
+            throw new FailedError(
+              `Verbose block response hash mismatch: expected [${blockHash}], got [${block?.hash}]`,
+            );
+          }
+          return block;
+        })
         .finally(() => {
-          this.inFlightVerbose.delete(blockHash);
+          this.inFlightVerbose.delete(cacheKey);
         });
-      this.inFlightVerbose.set(blockHash, pending);
+      this.inFlightVerbose.set(cacheKey, pending);
     }
     const data = await pending;
-    scoped?.set(blockHash, data);
+    scoped?.set(cacheKey, data);
+    return data;
+  };
+
+  /**
+   * fetches a native dcrdata transaction via `/api/tx/{txId}`,
+   * verifying response txid, reusing any active `withBlockCache` entry, and coalescing concurrent calls
+   * @param txId transaction id
+   */
+  private fetchNativeTxRaw = async (txId: string): Promise<DcrdataNativeTx> => {
+    assertHexId(txId, 'txid');
+    const cacheKey = txId.toLowerCase();
+    const scoped = this.requestCacheStore.getStore()?.nativeTxs;
+    const cached = scoped?.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    let pending = this.inFlightTx.get(cacheKey);
+    if (!pending) {
+      pending = this.client
+        .get<DcrdataNativeTx>(`/api/tx/${txId}`)
+        .then((res) => {
+          const tx = res.data;
+          if (
+            !tx ||
+            typeof tx !== 'object' ||
+            typeof tx.txid !== 'string' ||
+            tx.txid.toLowerCase() !== cacheKey
+          ) {
+            throw new FailedError(
+              `Transaction response txid mismatch: expected [${txId}], got [${tx?.txid}]`,
+            );
+          }
+          return tx;
+        })
+        .finally(() => {
+          this.inFlightTx.delete(cacheKey);
+        });
+      this.inFlightTx.set(cacheKey, pending);
+    }
+    const data = await pending;
+    scoped?.set(cacheKey, data);
     return data;
   };
 
@@ -146,6 +223,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
     try {
       return await this.fetchVerboseBlockRaw(blockHash);
     } catch (e) {
+      if (e instanceof FailedError) throw e;
       return this.handleAxiosError(
         `Failed to fetch verbose block [${blockHash}] from dcrdata: `,
         e,
@@ -155,7 +233,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
 
   /**
    * fetches a block header by hash via `/api/block/hash/{hash}/verbose`,
-   * returning undefined when dcrdata reports HTTP 400/404/422 (orphaned or unknown block)
+   * returning undefined when dcrdata reports HTTP 404/422 (orphaned or unknown block)
    * @param blockHash block hash
    * @param label contextual label for error messages
    */
@@ -167,6 +245,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
       return await this.fetchVerboseBlockRaw(blockHash);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       if (e?.response && NOT_FOUND_STATUSES.has(e.response.status)) {
         return undefined;
       }
@@ -247,6 +326,8 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
       return [];
     }
 
+    assertHexId(votingBlock.previousblockhash, 'previous block hash');
+
     try {
       const res = await this.client.get<DcrdataBlockTxs>(
         `/api/block/hash/${votingBlock.previousblockhash}/tx`,
@@ -254,6 +335,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
       return res.data.tx ?? [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       if (e?.response && NOT_FOUND_STATUSES.has(e.response.status)) {
         return [];
       }
@@ -270,6 +352,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
    * @param blockId voting block hash B[h + 1]
    */
   getTransaction = async (txId: string, blockId: string): Promise<DecredTx> => {
+    assertHexId(txId, 'txid');
     const votingBlock = await this.getVerboseBlock(blockId);
     if (
       votingBlock.confirmations < 1 ||
@@ -283,8 +366,9 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
 
     let tx: DcrdataNativeTx;
     try {
-      tx = (await this.client.get<DcrdataNativeTx>(`/api/tx/${txId}`)).data;
+      tx = await this.fetchNativeTxRaw(txId);
     } catch (e) {
+      if (e instanceof FailedError) throw e;
       return this.handleAxiosError(
         `Failed to fetch transaction [${txId}] from dcrdata: `,
         e,
@@ -306,7 +390,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
         `Transaction [${txId}] is unapproved or disapproved (confirmations: ${tx.confirmations})`,
       );
     }
-    if (tx.block?.blockhash !== votingBlock.previousblockhash) {
+    if (
+      tx.block?.blockhash?.toLowerCase() !==
+      votingBlock.previousblockhash.toLowerCase()
+    ) {
       throw new FailedError(
         `Transaction [${txId}] block [${tx.block?.blockhash}] does not match approved block [${votingBlock.previousblockhash}]`,
       );
@@ -337,9 +424,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
   getTxConfirmation = async (txId: string): Promise<number> => {
     let tx: DcrdataNativeTx;
     try {
-      tx = (await this.client.get<DcrdataNativeTx>(`/api/tx/${txId}`)).data;
+      tx = await this.fetchNativeTxRaw(txId);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       // Go dcrdata returns 422 for unknown txid; data.dcr.pw returns 404
       if (e?.response && NOT_FOUND_STATUSES.has(e.response.status)) {
         return -1;
@@ -378,7 +466,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
     if (
       !votingBlock ||
       votingBlock.confirmations < 1 ||
-      (votingBlock.votebits & 0x0001) === 0
+      (votingBlock.votebits & 0x0001) === 0 ||
+      votingBlock.previousblockhash?.toLowerCase() !==
+        containingBlock.hash.toLowerCase() ||
+      votingBlock.height !== containingBlock.height + 1
     ) {
       return -1;
     }
@@ -410,7 +501,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
    * @param address Decred address
    */
   getAddressAssets = async (address: string): Promise<AssetBalance> => {
-    const utxos = await this.fetchApprovedAddressUtxos(address);
+    const utxos = await this.fetchApprovedAddressUtxos(address, false);
     const totalAtoms = utxos.reduce((sum, utxo) => sum + utxo.value, 0n);
     return {
       nativeToken: totalAtoms,
@@ -429,7 +520,7 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
     offset: number,
     limit: number,
   ): Promise<Array<DecredUtxo>> => {
-    const utxos = await this.fetchApprovedAddressUtxos(address);
+    const utxos = await this.fetchApprovedAddressUtxos(address, true);
     return utxos.slice(offset, offset + limit);
   };
 
@@ -453,8 +544,19 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
     try {
       insightTx = (await this.client.get<InsightTx>(`/insight/api/tx/${txId}`))
         .data;
+      if (
+        !insightTx ||
+        typeof insightTx !== 'object' ||
+        typeof insightTx.txid !== 'string' ||
+        insightTx.txid.toLowerCase() !== txId.toLowerCase()
+      ) {
+        throw new FailedError(
+          `Insight tx response txid mismatch: expected [${txId}], got [${insightTx?.txid}]`,
+        );
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       if (e?.response && NOT_FOUND_STATUSES.has(e.response.status)) {
         return false;
       }
@@ -488,7 +590,12 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
     if (this.getSavedTransactionById) {
       const savedTx = await this.getSavedTransactionById(txId);
       if (savedTx) {
-        const parsedSavedTx = Transaction.fromBytes(savedTx.txBytes);
+        let parsedSavedTx: Transaction;
+        try {
+          parsedSavedTx = Transaction.fromBytes(savedTx.txBytes);
+        } catch {
+          return false;
+        }
         if (
           parsedSavedTx.txid() !== txId ||
           !isTxSigned(parsedSavedTx) ||
@@ -502,13 +609,25 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
             await this.client.get<InsightTx>(`/insight/api/tx/${txId}`)
           ).data;
           if (
-            index < insightTx.vout.length &&
-            insightTx.vout[index].spentTxId
+            !insightTx ||
+            typeof insightTx !== 'object' ||
+            typeof insightTx.txid !== 'string' ||
+            insightTx.txid.toLowerCase() !== txId.toLowerCase()
+          ) {
+            throw new FailedError(
+              `Insight tx response txid mismatch: expected [${txId}], got [${insightTx?.txid}]`,
+            );
+          }
+          if (
+            (insightTx.confirmations ?? 0) < 0 ||
+            (index < insightTx.vout.length &&
+              Boolean(insightTx.vout[index].spentTxId))
           ) {
             return false;
           }
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (e: any) {
+          if (e instanceof FailedError) throw e;
           if (!(e?.response && NOT_FOUND_STATUSES.has(e.response.status))) {
             return this.handleAxiosError(
               `Failed to check Insight spent status for chained tx [${txId}]: `,
@@ -537,9 +656,10 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
 
     let tx: DcrdataNativeTx | undefined;
     try {
-      tx = (await this.client.get<DcrdataNativeTx>(`/api/tx/${txId}`)).data;
+      tx = await this.fetchNativeTxRaw(txId);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       if (
         !(e?.response && NOT_FOUND_STATUSES.has(e.response.status)) ||
         !this.getSavedTransactionById
@@ -558,7 +678,14 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
           `UTXO [${boxId}] was not found on dcrdata or in saved Guard transactions`,
         );
       }
-      const parsedSavedTx = Transaction.fromBytes(savedTx.txBytes);
+      let parsedSavedTx: Transaction;
+      try {
+        parsedSavedTx = Transaction.fromBytes(savedTx.txBytes);
+      } catch (e) {
+        throw new FailedError(
+          `Saved transaction [${txId}] has invalid bytes: ${e}`,
+        );
+      }
       if (parsedSavedTx.txid() !== txId) {
         throw new FailedError(
           `Saved transaction bytes for [${txId}] do not match its txid`,
@@ -626,25 +753,40 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
 
   /**
    * gets current fee ratio in atoms/byte from Insight `/insight/api/utils/estimatefee`,
-   * clamped at DECRED_MINIMUM_FEE_RATIO (10 atoms/byte)
+   * clamped at DECRED_MINIMUM_FEE_RATIO (10 atoms/byte) and bounded by DECRED_MAX_FEE_RATE
    */
   getFeeRatio = async (): Promise<number> => {
     try {
-      const res = await this.client.get<Record<string, number>>(
+      const res = await this.client.get<Record<string, unknown>>(
         `/insight/api/utils/estimatefee?nbBlocks=${CONFIRMATION_TARGET}`,
       );
-      const rateDcrPerKb =
-        res.data[String(CONFIRMATION_TARGET)] ?? Object.values(res.data)[0];
+      const data = res.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        return DECRED_MINIMUM_FEE_RATIO;
+      }
+      const key = String(CONFIRMATION_TARGET);
+      const rateDcrPerKb = Object.prototype.hasOwnProperty.call(data, key)
+        ? data[key]
+        : Object.values(data)[0];
       if (
-        rateDcrPerKb === undefined ||
+        typeof rateDcrPerKb !== 'number' ||
         !Number.isFinite(rateDcrPerKb) ||
         rateDcrPerKb <= 0
       ) {
         return DECRED_MINIMUM_FEE_RATIO;
       }
-      const atomsPerKb = Number(dcrAmountToAtomsBigInt(rateDcrPerKb));
-      return Math.max(atomsPerKb / 1000, DECRED_MINIMUM_FEE_RATIO);
+      if (rateDcrPerKb > DECRED_MAX_FEE_RATE) {
+        throw new FailedError(
+          `Fee rate [${rateDcrPerKb}] DCR/kB from dcrdata exceeds safety ceiling [${DECRED_MAX_FEE_RATE}] DCR/kB`,
+        );
+      }
+      const feePerByte = Math.round(rateDcrPerKb * 1e8) / 1000;
+      if (!Number.isFinite(feePerByte)) {
+        return DECRED_MINIMUM_FEE_RATIO;
+      }
+      return Math.max(feePerByte, DECRED_MINIMUM_FEE_RATIO);
     } catch (e) {
+      if (e instanceof FailedError) throw e;
       return this.handleAxiosError(
         'Failed to fetch fee ratio from dcrdata: ',
         e,
@@ -657,11 +799,25 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
    * @param txId transaction id
    */
   isTxInMempool = async (txId: string): Promise<boolean> => {
+    assertHexId(txId, 'txid');
     try {
-      const res = await this.client.get<InsightTx>(`/insight/api/tx/${txId}`);
-      return (res.data.confirmations ?? -1) === 0;
+      const insightTx = (
+        await this.client.get<InsightTx>(`/insight/api/tx/${txId}`)
+      ).data;
+      if (
+        !insightTx ||
+        typeof insightTx !== 'object' ||
+        typeof insightTx.txid !== 'string' ||
+        insightTx.txid.toLowerCase() !== txId.toLowerCase()
+      ) {
+        throw new FailedError(
+          `Insight tx response txid mismatch: expected [${txId}], got [${insightTx?.txid}]`,
+        );
+      }
+      return (insightTx.confirmations ?? -1) === 0;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e: any) {
+      if (e instanceof FailedError) throw e;
       if (e?.response && NOT_FOUND_STATUSES.has(e.response.status)) {
         return false;
       }
@@ -673,53 +829,106 @@ class DecredDcrdataNetwork extends AbstractDecredNetwork {
   };
 
   /**
-   * fetches, filters (confirmations >= 2 and matching scriptPubKey), and deterministically sorts address UTXOs
+   * validates and parses an Insight UTXO's satoshis/amount into non-negative bigint atoms
+   * @param u raw Insight UTXO entry
+   */
+  private parseUtxoSatoshis = (u: InsightUtxo): bigint => {
+    if (u.satoshis !== undefined && u.satoshis !== null) {
+      const raw: unknown = u.satoshis;
+      let atoms: bigint;
+      if (typeof raw === 'number') {
+        if (!Number.isSafeInteger(raw) || raw < 0) {
+          throw new FailedError(
+            `Invalid Insight UTXO satoshis [${raw}] for [${u.txid}.${u.vout}]`,
+          );
+        }
+        atoms = BigInt(raw);
+      } else if (typeof raw === 'string' && DIGITS_REGEX.test(raw.trim())) {
+        atoms = BigInt(raw.trim());
+      } else {
+        throw new FailedError(
+          `Invalid Insight UTXO satoshis [${String(raw)}] for [${u.txid}.${u.vout}]`,
+        );
+      }
+      if (atoms > MAX_DECRED_ATOMS) {
+        throw new FailedError(
+          `Insight UTXO satoshis [${atoms}] exceeds Decred supply cap for [${u.txid}.${u.vout}]`,
+        );
+      }
+      return atoms;
+    }
+    return dcrAmountToAtomsBigInt(u.amount);
+  };
+
+  /**
+   * fetches, filters (confirmations >= 2 and matching scriptPubKey), deduplicates,
+   * and optionally deterministically sorts address UTXOs
    * @param address Decred address
+   * @param sort whether to sort boxes by (txId, index)
    */
   private fetchApprovedAddressUtxos = async (
     address: string,
+    sort = true,
   ): Promise<Array<DecredUtxo>> => {
     const expectedScriptHex = Buffer.from(
       addressToScript(address, mainnet),
     ).toString('hex');
 
-    let rawUtxos: Array<InsightUtxo>;
-    try {
-      rawUtxos = (
-        await this.client.get<Array<InsightUtxo>>(
-          `/insight/api/addr/${address}/utxo`,
-        )
-      ).data;
-    } catch (e) {
-      return this.handleAxiosError(
-        `Failed to fetch UTXOs for address [${address}] from dcrdata: `,
-        e,
-      );
+    const scopedUtxos = this.requestCacheStore.getStore()?.addressUtxos;
+    let rawUtxos = scopedUtxos?.get(address);
+    if (!rawUtxos) {
+      try {
+        const fetched = (
+          await this.client.get<Array<InsightUtxo>>(
+            `/insight/api/addr/${address}/utxo`,
+          )
+        ).data;
+        rawUtxos = Array.isArray(fetched) ? fetched : [];
+      } catch (e) {
+        return this.handleAxiosError(
+          `Failed to fetch UTXOs for address [${address}] from dcrdata: `,
+          e,
+        );
+      }
+      scopedUtxos?.set(address, rawUtxos);
     }
 
-    const boxes: Array<DecredUtxo> = (rawUtxos ?? [])
-      .filter(
-        (u) =>
-          (u.confirmations ?? 0) >= 2 &&
-          typeof u.scriptPubKey === 'string' &&
-          u.scriptPubKey.length > 0 &&
-          u.scriptPubKey.toLowerCase() === expectedScriptHex,
-      )
-      .map((u) => ({
+    const seenOutpoints = new Set<string>();
+    const boxes: Array<DecredUtxo> = [];
+    for (const u of rawUtxos) {
+      if (
+        (u.confirmations ?? 0) < 2 ||
+        typeof u.scriptPubKey !== 'string' ||
+        u.scriptPubKey.length === 0 ||
+        u.scriptPubKey.toLowerCase() !== expectedScriptHex ||
+        typeof u.txid !== 'string' ||
+        !TXID_HEX_REGEX.test(u.txid) ||
+        typeof u.vout !== 'number' ||
+        !Number.isSafeInteger(u.vout) ||
+        u.vout < 0
+      ) {
+        continue;
+      }
+      const key = `${u.txid.toLowerCase()}.${u.vout}`;
+      if (seenOutpoints.has(key)) {
+        continue;
+      }
+      seenOutpoints.add(key);
+      boxes.push({
         txId: u.txid,
         index: u.vout,
-        value:
-          u.satoshis !== undefined && u.satoshis !== null
-            ? BigInt(u.satoshis)
-            : dcrAmountToAtomsBigInt(u.amount),
+        value: this.parseUtxoSatoshis(u),
         tree: DECRED_TX_TREE_REGULAR,
-      }));
+      });
+    }
 
-    boxes.sort((a, b) => {
-      if (a.txId < b.txId) return -1;
-      if (a.txId > b.txId) return 1;
-      return a.index - b.index;
-    });
+    if (sort) {
+      boxes.sort((a, b) => {
+        if (a.txId < b.txId) return -1;
+        if (a.txId > b.txId) return 1;
+        return a.index - b.index;
+      });
+    }
 
     return boxes;
   };

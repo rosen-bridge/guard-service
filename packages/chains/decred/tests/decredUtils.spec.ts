@@ -12,10 +12,13 @@ import {
   DECRED_OUTPUT_SIZE,
   DECRED_TX_BASE_SIZE,
   estimateSignedTxSize,
+  estimateSignedTxSizeForCounts,
+  estimateSignedTxSizeFromOutputBytes,
   estimateTxFee,
   getTxInputBoxId,
   isStakeOrTreasuryScriptBytes,
   isTxSigned,
+  outputSerializedSize,
 } from '../lib';
 import * as testData from './testData';
 
@@ -56,6 +59,16 @@ describe('decredUtils', () => {
     txP2sh.addOutput(3_990_000n, p2pkhScript, 0);
 
     expect(estimateSignedTxSize(txP2sh)).toBe(251);
+    expect(
+      estimateSignedTxSizeFromOutputBytes(
+        1,
+        2,
+        outputSerializedSize(p2shScript.length) +
+          outputSerializedSize(p2pkhScript.length),
+      ),
+    ).toBe(
+      estimateSignedTxSizeForCounts(1, [p2shScript.length, p2pkhScript.length]),
+    );
   });
 
   /**
@@ -95,6 +108,8 @@ describe('decredUtils', () => {
     expect(dcrAmountToAtomsBigInt('1e-8')).toBe(1n);
     expect(() => dcrAmountToAtomsBigInt(-0.5)).toThrow();
     expect(() => dcrAmountToAtomsBigInt('-1')).toThrow();
+    expect(() => dcrAmountToAtomsBigInt('9'.repeat(100))).toThrow();
+    expect(() => dcrAmountToAtomsBigInt(`0.${'0'.repeat(70)}1`)).toThrow();
   });
 
   /**

@@ -38,7 +38,7 @@
     "@rosen-bridge/rosen-extractor": "^12.1.2",
     "@rosen-bridge/tokens": "^6.0.2",
     "@rosen-chains/abstract-chain": "^18.0.0",
-    "dcr-ts": "^0.6.1"
+    "dcr-ts": "0.6.1"
   },
   "devDependencies": {
     "@rosen-bridge/address-codec": "^2.1.0",

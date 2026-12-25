@@ -72,6 +72,7 @@ import GuardsFiroConfigs from '../configs/guardsFiroConfigs';
 import GuardsHandshakeConfigs from '../configs/guardsHandshakeConfigs';
 import { dataSource } from '../db/dataSource';
 import * as TransactionSerializer from '../transaction/transactionSerializer';
+import { TransactionStatus } from '../utils/constants';
 import MultiSigHandler from './multiSigHandler';
 import { TokenHandler } from './tokenHandler';
 import TssHandler from './tssHandler';
@@ -244,6 +245,24 @@ class ChainHandler {
   };
 
   /**
+   * gets an active (non-invalid) saved Decred transaction from the database by its id
+   * @param txId the transaction id
+   * @returns the saved PaymentTransaction, or undefined if missing, non-Decred, or invalidated
+   */
+  private getActiveSavedDecredTransactionById = async (
+    txId: string,
+  ): Promise<PaymentTransaction | undefined> => {
+    const tx = await DatabaseAction.getInstance().getTxById(txId);
+    if (
+      tx === null ||
+      tx.chain !== DECRED_CHAIN ||
+      tx.status === TransactionStatus.invalid
+    )
+      return undefined;
+    return TransactionSerializer.fromJson(tx.txJson, this.getChain);
+  };
+
+  /**
    * generates Doge network and chain objects using configs
    * @returns DogeChain object
    */
@@ -382,7 +401,7 @@ class ChainHandler {
         network = new DecredDcrdataNetwork(
           GuardsDecredConfigs.dcrdata.url,
           DefaultLogger.getInstance().child('decredDcrdataNetwork'),
-          this.getSavedTransactionById,
+          this.getActiveSavedDecredTransactionById,
           GuardsDecredConfigs.dcrdata.timeout * 1000,
         );
         if (

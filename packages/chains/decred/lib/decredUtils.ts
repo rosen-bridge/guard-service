@@ -7,6 +7,7 @@ const STAKE_OR_TREASURY_OPCODES = new Set([
 ]);
 const STAKE_OR_TREASURY_PREFIX_REGEX = /^(ba|bb|bc|bd|c1|c2|c3)/i;
 const MAX_SCIENTIFIC_EXPONENT = 20;
+const MAX_DECIMAL_STRING_LENGTH = 64;
 const MAX_DECRED_COINS = 21_000_000;
 const MAX_DECRED_ATOMS = 2_100_000_000_000_000n;
 
@@ -70,19 +71,23 @@ export const isStakeOrTreasuryScriptHex = (
 };
 
 /**
- * estimates the worst-case signed wire size (bytes) of a Decred transaction from input count and output script lengths
- * @param inputCount number of P2PKH inputs
- * @param outputScriptLengths byte length of each output pkScript
+ * computes serialized byte size of a single Decred output from its pkScript length
+ * @param scriptLen pkScript byte length
  */
-export const estimateSignedTxSizeForCounts = (
+export const outputSerializedSize = (scriptLen: number): number =>
+  8 + 2 + varIntLen(scriptLen) + scriptLen;
+
+/**
+ * estimates the worst-case signed wire size (bytes) of a Decred transaction from input count, output count, and total serialized output bytes
+ * @param inputCount number of P2PKH inputs
+ * @param outputCount number of outputs
+ * @param outputsSize sum of serialized byte sizes across all outputs
+ */
+export const estimateSignedTxSizeFromOutputBytes = (
   inputCount: number,
-  outputScriptLengths: Array<number>,
+  outputCount: number,
+  outputsSize: number,
 ): number => {
-  const outputCount = outputScriptLengths.length;
-  let outputsSize = 0;
-  for (const len of outputScriptLengths) {
-    outputsSize += 8 + 2 + varIntLen(len) + len;
-  }
   return (
     4 +
     varIntLen(inputCount) +
@@ -93,6 +98,26 @@ export const estimateSignedTxSizeForCounts = (
     4 +
     varIntLen(inputCount) +
     inputCount * WITNESS_P2PKH_INPUT_SIZE
+  );
+};
+
+/**
+ * estimates the worst-case signed wire size (bytes) of a Decred transaction from input count and output script lengths
+ * @param inputCount number of P2PKH inputs
+ * @param outputScriptLengths byte length of each output pkScript
+ */
+export const estimateSignedTxSizeForCounts = (
+  inputCount: number,
+  outputScriptLengths: Array<number>,
+): number => {
+  let outputsSize = 0;
+  for (const len of outputScriptLengths) {
+    outputsSize += outputSerializedSize(len);
+  }
+  return estimateSignedTxSizeFromOutputBytes(
+    inputCount,
+    outputScriptLengths.length,
+    outputsSize,
   );
 };
 
@@ -178,7 +203,11 @@ export const dcrAmountToAtomsBigInt = (value: number | string): bigint => {
     return atoms;
   }
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.startsWith('-')) {
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > MAX_DECIMAL_STRING_LENGTH ||
+    trimmed.startsWith('-')
+  ) {
     throw new Error(`Invalid DCR string amount: ${value}`);
   }
   const expanded = /[eE]/.test(trimmed)

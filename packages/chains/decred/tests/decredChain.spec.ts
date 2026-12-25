@@ -528,6 +528,40 @@ describe('DecredChain', () => {
       });
       expect(await chain.verifyPaymentTransaction(paymentTx)).toBe(false);
 
+      // Missing or empty UTXO scriptPubKey -> verifyPaymentTransaction fails closed
+      network.getUtxo.mockResolvedValueOnce({
+        ...testData.utxo1,
+        scriptPubKey: undefined,
+      });
+      expect(await chain.verifyPaymentTransaction(paymentTx)).toBe(false);
+      network.getUtxo.mockResolvedValueOnce({
+        ...testData.utxo1,
+        scriptPubKey: '',
+      });
+      expect(await chain.verifyPaymentTransaction(paymentTx)).toBe(false);
+
+      // Malformed / non-hex / odd-length serialized hex -> rejected before Buffer.from
+      await expect(chain.rawTxToPaymentTransaction('zz11')).rejects.toThrow(
+        'Invalid hex string',
+      );
+      await expect(chain.rawTxToPaymentTransaction('abc')).rejects.toThrow(
+        'Invalid hex string',
+      );
+      await expect(
+        chain.generateMultipleTransactions(
+          'event-bad-hex',
+          TransactionType.payment,
+          [
+            {
+              address: testData.recipientP2pkhAddress,
+              assets: { nativeToken: 1_000_000n, tokens: [] },
+            },
+          ],
+          [],
+          ['not-hex!'],
+        ),
+      ).rejects.toThrow('Invalid hex string');
+
       // Duplicate input outpoint -> verifyPaymentTransaction rejects
       const dupTx = Serializer.deserialize(paymentTx.txBytes);
       dupTx.addInput(dupTx.inputs[0].previousOutPoint, {
@@ -643,6 +677,7 @@ describe('DecredChain', () => {
      * - returns { isValid: false, ... }
      */
     it('should report invalid when an input UTXO is spent or unapproved', async () => {
+      const cacheSpy = vi.spyOn(network, 'withBlockCache');
       const [paymentTx] = await chain.generateMultipleTransactions(
         'event-invalid',
         TransactionType.payment,
@@ -655,15 +690,15 @@ describe('DecredChain', () => {
         [],
         [],
       );
-      const cacheSpy = vi.spyOn(network, 'withBlockCache');
+      expect(cacheSpy).toHaveBeenCalledTimes(1);
       network.isBoxUnspentAndValid.mockResolvedValueOnce(false);
       const status = await chain.isTxValid(paymentTx);
       expect(status.isValid).toBe(false);
-      expect(cacheSpy).toHaveBeenCalledTimes(1);
+      expect(cacheSpy).toHaveBeenCalledTimes(2);
 
       network.isBoxUnspentAndValid.mockResolvedValueOnce(false);
       expect(await chain.verifyPaymentTransaction(paymentTx)).toBe(false);
-      expect(cacheSpy).toHaveBeenCalledTimes(2);
+      expect(cacheSpy).toHaveBeenCalledTimes(3);
     });
 
     /**
