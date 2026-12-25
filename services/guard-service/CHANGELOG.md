@@ -1,5 +1,36 @@
 # guard-service
 
+## 13.0.2
+
+### Patch Changes
+
+- Set timeout for HTTP requests to prevent jobs from freezing when an API does not respond
+- Update last check height of a sent transaction when it is not found but still valid
+- Update dependencies
+  - @rosen-chains/bitcoin@14.0.0
+  - @rosen-chains/bitcoin-runes@8.0.0
+  - @rosen-chains/cardano@20.0.0
+  - @rosen-chains/doge@8.0.0
+  - @rosen-chains/ergo@18.0.0
+  - @rosen-chains/firo@4.0.0
+  - @rosen-chains/handshake@4.0.0
+  - @rosen-chains/bitcoin-esplora@6.0.0
+  - @rosen-chains/bitcoin-runes-rpc@3.0.0
+  - @rosen-chains/cardano-blockfrost-network@11.0.0
+  - @rosen-chains/cardano-koios-network@14.0.0
+  - @rosen-chains/doge-blockcypher@3.0.0
+  - @rosen-chains/doge-esplora@4.0.0
+  - @rosen-chains/doge-rpc@2.0.0
+  - @rosen-chains/ergo-explorer-network@11.0.0
+  - @rosen-chains/ergo-node-network@11.0.0
+  - @rosen-chains/firo-electrumx@2.0.0
+  - @rosen-chains/handshake-rpc@1.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+  - @rosen-chains/evm@12.0.1
+  - @rosen-chains/evm-rpc@5.0.1
+  - @rosen-chains/binance@5.0.1
+  - @rosen-chains/ethereum@5.0.1
+
 ## 13.0.1
 
 ### Patch Changes

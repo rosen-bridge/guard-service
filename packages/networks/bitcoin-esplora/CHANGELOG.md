@@ -1,5 +1,22 @@
 # @rosen-chains/bitcoin-esplora
 
+## 6.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` to distinguish spent, invalid and not-found boxes
+
+### Minor Changes
+
+- Add optional request timeout
+
+### Patch Changes
+
+- Exclude mempool utxos from `getAddressBoxes`
+- Update dependencies
+  - @rosen-chains/bitcoin@14.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 5.0.8
 
 ### Patch Changes

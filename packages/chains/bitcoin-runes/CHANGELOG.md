@@ -1,5 +1,17 @@
 # @rosen-chains/bitcoin-runes
 
+## 8.0.0
+
+### Major Changes
+
+- Consider a transaction as valid when its inputs are not found in the network (only spent and invalid inputs invalidate it)
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/bitcoin@14.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 7.0.0
 
 ### Major Changes

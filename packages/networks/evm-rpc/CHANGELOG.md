@@ -1,5 +1,13 @@
 # @rosen-chains/evm-rpc
 
+## 5.0.1
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/abstract-chain@20.0.0
+  - @rosen-chains/evm@12.0.1
+
 ## 5.0.0
 
 ### Major Changes

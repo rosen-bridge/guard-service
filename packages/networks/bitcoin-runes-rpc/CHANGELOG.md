@@ -1,5 +1,21 @@
 # @rosen-chains/bitcoin-runes-rpc
 
+## 3.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` to distinguish spent, invalid and not-found boxes
+
+### Minor Changes
+
+- Add optional request timeout
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/bitcoin-runes@8.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 2.0.10
 
 ### Patch Changes
