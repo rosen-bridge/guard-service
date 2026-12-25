@@ -10,11 +10,50 @@ import {
 } from './mocked/rateLimitedAxios.mock';
 import * as testData from './testData';
 
+class TestHandshakeRpcNetwork extends HandshakeRpcNetwork {
+  callConvertDollarydoos = (value: number): bigint =>
+    this.convertDollarydoos(value);
+}
+
 describe('HandshakeRpcNetwork', () => {
   const URL = 'handshake-rpc-url';
 
   beforeEach(() => {
     resetAxiosMock();
+  });
+
+  describe('convertDollarydoos', () => {
+    /**
+     * @target `HandshakeRpcNetwork.convertDollarydoos` should convert sub-dollarydoo scientific-notation,
+     * large, negative, and excess-precision decimals by truncation
+     * @dependencies
+     * - TestHandshakeRpcNetwork
+     * @scenario
+     * - instantiate TestHandshakeRpcNetwork exposing protected convertDollarydoos
+     * - call convertDollarydoos with sub-dollarydoo scientific-notation values, zero,
+     *   negative values, large decimals, and excess-precision decimals
+     * @expected
+     * - it should return exact truncated dollarydoo amounts as bigint without throwing or rounding drift
+     */
+    it('should convert sub-dollarydoo scientific-notation, large, negative, and excess-precision decimals by truncation', () => {
+      const testNetwork = new TestHandshakeRpcNetwork(URL);
+
+      expect(testNetwork.callConvertDollarydoos(0)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(-0)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(1e-7)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(5.4e-7)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(6e-7)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(-6e-7)).toEqual(0n);
+      expect(testNetwork.callConvertDollarydoos(1e-6)).toEqual(1n);
+      expect(testNetwork.callConvertDollarydoos(5e-6)).toEqual(5n);
+      expect(testNetwork.callConvertDollarydoos(1.234567)).toEqual(1234567n);
+      expect(testNetwork.callConvertDollarydoos(1.2345679)).toEqual(1234567n);
+      expect(testNetwork.callConvertDollarydoos(100000000.1)).toEqual(
+        100000000100000n,
+      );
+      expect(testNetwork.callConvertDollarydoos(-1.23)).toEqual(-1230000n);
+      expect(testNetwork.callConvertDollarydoos(-1e-6)).toEqual(-1n);
+    });
   });
 
   describe('getHeight', () => {
