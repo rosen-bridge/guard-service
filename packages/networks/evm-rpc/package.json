@@ -1,6 +1,6 @@
 {
   "name": "@rosen-chains/evm-rpc",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "A package to be used as network api provider for @rosen-chains/evm package",
   "keywords": [
     "rosen"
@@ -34,8 +34,8 @@
   "dependencies": {
     "@rosen-bridge/abstract-logger": "^4.0.0",
     "@rosen-bridge/json-bigint": "^1.1.0",
-    "@rosen-chains/abstract-chain": "^19.0.0",
-    "@rosen-chains/evm": "^12.0.0",
+    "@rosen-chains/abstract-chain": "^20.0.0",
+    "@rosen-chains/evm": "^12.0.1",
     "ethers": "6.16.0"
   },
   "engines": {

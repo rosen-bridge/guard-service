@@ -1,5 +1,22 @@
 # @rosen-chains/doge-esplora
 
+## 4.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` to distinguish spent, invalid and not-found boxes
+
+### Minor Changes
+
+- Add optional request timeout
+
+### Patch Changes
+
+- Exclude mempool utxos from `getAddressBoxes`
+- Update dependencies
+  - @rosen-chains/doge@8.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 3.0.0
 
 ### Major Changes

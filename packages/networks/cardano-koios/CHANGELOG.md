@@ -1,5 +1,17 @@
 # @rosen-chains/cardano-koios-network
 
+## 14.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` to distinguish spent, invalid and not-found boxes
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/cardano@20.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 13.0.7
 
 ### Patch Changes

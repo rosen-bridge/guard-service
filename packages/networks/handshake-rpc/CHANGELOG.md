@@ -1,5 +1,21 @@
 # @rosen-chains/handshake-rpc
 
+## 1.0.0
+
+### Major Changes
+
+- Replace `isBoxUnspentAndValid` with `getBoxStatus` to distinguish spent, invalid and not-found boxes
+
+### Minor Changes
+
+- Add optional request timeout
+
+### Patch Changes
+
+- Update dependencies
+  - @rosen-chains/handshake@4.0.0
+  - @rosen-chains/abstract-chain@20.0.0
+
 ## 0.1.2
 
 ### Patch Changes
