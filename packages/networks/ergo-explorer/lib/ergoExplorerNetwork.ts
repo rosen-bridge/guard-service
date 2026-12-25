@@ -423,7 +423,7 @@ class ErgoExplorerNetwork extends AbstractErgoNetwork {
         currentPage++;
       }
 
-      return eligibleBoxes.slice(offset, limit);
+      return eligibleBoxes.slice(offset, offset + limit);
     } catch (error) {
       return handleApiError(
         error,
