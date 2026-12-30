@@ -23,6 +23,7 @@ const BOX_FETCHING_PAGE_SIZE = 50;
 interface ErgoNodeNetworkOptions {
   logger?: AbstractLogger;
   nodeBaseUrl: string;
+  lockAddress: string;
 }
 
 interface ErgoLibSerializableObject {
@@ -31,10 +32,16 @@ interface ErgoLibSerializableObject {
 
 class ErgoNodeNetwork extends AbstractErgoNetwork {
   private client: ReturnType<typeof ergoNodeClientFactory>;
+  private lockAddress: string;
+  private lockErgoTree: string;
 
-  constructor({ logger, nodeBaseUrl }: ErgoNodeNetworkOptions) {
+  constructor({ logger, nodeBaseUrl, lockAddress }: ErgoNodeNetworkOptions) {
     super(logger);
     this.client = ergoNodeClientFactory(nodeBaseUrl);
+    this.lockAddress = lockAddress;
+    this.lockErgoTree = ergoLib.Address.from_base58(this.lockAddress)
+      .to_ergo_tree()
+      .to_base16_bytes();
   }
 
   /**
@@ -272,7 +279,8 @@ class ErgoNodeNetwork extends AbstractErgoNetwork {
   }
 
   /**
-   * get all txs in the mempool
+   * get mempool txs that have at least one input or output belonging to the
+   * lock address
    */
   public getMempoolTransactions = async () => {
     try {
@@ -289,7 +297,12 @@ class ErgoNodeNetwork extends AbstractErgoNetwork {
           `${txs.length - txsWithId.length} mempool transaction(s) missing an id were dropped`,
         );
       }
-      return txsWithId.map((tx) =>
+      const lockTxs = txsWithId.filter((tx) =>
+        [...tx.inputs, ...tx.outputs].some(
+          (box) => box.ergoTree === this.lockErgoTree,
+        ),
+      );
+      return lockTxs.map((tx) =>
         ergoLib.Transaction.from_json(JsonBigInt.stringify(tx)),
       );
     } catch (error) {

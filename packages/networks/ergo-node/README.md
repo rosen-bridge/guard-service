@@ -33,12 +33,7 @@ import ErgoNodeNetwork from '@rosen-chains/ergo-node-network';
 
 const ergoNodeNetwork = new ErgoNodeNetwork({
   nodeBaseUrl: 'SOME_NODE_URL',
-  extractorOptions: {
-    lockAddress: 'SOME_LOCK_ADDRESS',
-    tokens: {
-      // SOME_TOKENS_OBJECT
-    },
-  },
+  lockAddress: 'SOME_LOCK_ADDRESS',
 });
 const ergoChainConfig = {
   // SOME_ERGO_CHAIN_CONFIG

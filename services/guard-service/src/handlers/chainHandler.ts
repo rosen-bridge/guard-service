@@ -123,12 +123,14 @@ class ChainHandler {
       case NODE_NETWORK:
         network = new ErgoNodeNetwork({
           nodeBaseUrl: GuardsErgoConfigs.node.url,
+          lockAddress: GuardsErgoConfigs.chainConfigs.addresses.lock,
           logger: DefaultLogger.getInstance().child('nodeNetwork'),
         });
         break;
       case EXPLORER_NETWORK:
         network = new ErgoExplorerNetwork({
           explorerBaseUrl: GuardsErgoConfigs.explorer.url,
+          lockAddress: GuardsErgoConfigs.chainConfigs.addresses.lock,
           logger: DefaultLogger.getInstance().child('explorerNetwork'),
         });
         break;

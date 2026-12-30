@@ -28,6 +28,7 @@ const errorCause = {
 interface ErgoExplorerNetworkOptions {
   logger?: AbstractLogger;
   explorerBaseUrl: string;
+  lockAddress: string;
 }
 
 interface ErgoLibSerializableObject {
@@ -36,10 +37,16 @@ interface ErgoLibSerializableObject {
 
 class ErgoExplorerNetwork extends AbstractErgoNetwork {
   private client: ReturnType<typeof ergoExplorerClientFactory>;
+  private lockAddress: string;
 
-  constructor({ logger, explorerBaseUrl }: ErgoExplorerNetworkOptions) {
+  constructor({
+    logger,
+    explorerBaseUrl,
+    lockAddress,
+  }: ErgoExplorerNetworkOptions) {
     super(logger);
     this.client = ergoExplorerClientFactory(explorerBaseUrl);
+    this.lockAddress = lockAddress;
   }
 
   /**
@@ -312,7 +319,8 @@ class ErgoExplorerNetwork extends AbstractErgoNetwork {
   }
 
   /**
-   * get all txs in the mempool
+   * get mempool txs that have at least one input or output belonging to the
+   * lock address
    */
   public getMempoolTransactions = async () => {
     try {
@@ -324,6 +332,11 @@ class ErgoExplorerNetwork extends AbstractErgoNetwork {
         )}`,
       );
       return txs
+        .filter((tx) =>
+          [...(tx.inputs ?? []), ...(tx.outputs ?? [])].some(
+            (box) => box.address === this.lockAddress,
+          ),
+        )
         .map(this.fixMalformedMempoolTx)
         .map((tx) => ergoLib.Transaction.from_json(JsonBigInt.stringify(tx)));
     } catch (error) {

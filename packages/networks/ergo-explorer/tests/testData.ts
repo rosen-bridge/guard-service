@@ -141,6 +141,16 @@ export const testMempoolTransactions = Array(100).fill({
   ],
 });
 
+/**
+ * a transaction with a wrong id, spending and creating no box of the first
+ * output's address in `testTransaction`
+ */
+export const testUnparsableTransaction = {
+  ...testMempoolTransactions[0],
+  id: '0000000000000000000000000000000000000000000000000000000000000000',
+  outputs: [testTransaction.outputs[1]],
+};
+
 export const testAddressBoxes = [
   {
     boxId: '93812a42cc7fa8ddd8b788255f07e3e8b930bbed1e44c87895bd47e1abecd16f',

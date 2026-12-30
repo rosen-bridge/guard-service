@@ -40,14 +40,16 @@ import {
   testTransactionBytes,
   testTransactionWithNullSpendingProof,
   testTransactionWithNullSpendingProofBytes,
+  testUnparsableTransaction,
   tokenId,
 } from './testData';
 
 vi.mock('@rosen-clients/ergo-explorer');
 
-const getNetwork = () =>
+const getNetwork = (lockAddress: string = testAddress) =>
   new ErgoExplorerNetwork({
     explorerBaseUrl: 'https://test.explorer',
+    lockAddress,
   });
 
 describe('ErgoExplorerNetwork', () => {
@@ -353,17 +355,18 @@ describe('ErgoExplorerNetwork', () => {
 
   describe('getMempoolTransactions', () => {
     /**
-     * @target `ErgoExplorerNetwork.getMempoolTransactions` should return all
-     * mempool transactions
+     * @target `ErgoExplorerNetwork.getMempoolTransactions` should return
+     * transactions with an output to the lock address
      * @dependencies
      * @scenario
      * - mock `getApiV0TransactionsUnconfirmed` of ergo explorer client
+     * - use the address of the first output as lock address
      * @expected
      * - returned txs should equal mocked txs
      */
-    it('should return all mempool transactions', async () => {
+    it('should return transactions with an output to the lock address', async () => {
       mockGetApiV0TransactionsUnconfirmed();
-      const network = getNetwork();
+      const network = getNetwork(testTransaction.outputs[0].address);
 
       const actualTxs = await network.getMempoolTransactions();
 
@@ -375,6 +378,56 @@ describe('ErgoExplorerNetwork', () => {
           Buffer.from(tx.sigma_serialize_bytes()).toString('hex'),
         ),
       ).toEqual(expectedTxs);
+    });
+
+    /**
+     * @target `ErgoExplorerNetwork.getMempoolTransactions` should return a
+     * transaction having the lock address only in its inputs
+     * @dependencies
+     * @scenario
+     * - mock `getApiV0TransactionsUnconfirmed` of ergo explorer client
+     * - use the address of the input as lock address
+     * @expected
+     * - returned txs should equal the mocked tx
+     */
+    it('should return a transaction having the lock address only in its inputs', async () => {
+      mockGetApiV0TransactionsUnconfirmed([testMempoolTransactions[0]]);
+      const network = getNetwork(testTransaction.inputs[0].address);
+
+      const actualTxs = await network.getMempoolTransactions();
+
+      expect(
+        actualTxs.map((tx) =>
+          Buffer.from(tx.sigma_serialize_bytes()).toString('hex'),
+        ),
+      ).toEqual([testTransactionWithNullSpendingProofBytes]);
+    });
+
+    /**
+     * @target `ErgoExplorerNetwork.getMempoolTransactions` should skip an
+     * unrelated transaction which cannot be parsed
+     * @dependencies
+     * @scenario
+     * - mock `getApiV0TransactionsUnconfirmed` of ergo explorer client
+     *   to return an unrelated tx with a wrong id and a related tx
+     * - use the address of the first output as lock address
+     * @expected
+     * - returned txs should equal the related tx only
+     */
+    it('should skip an unrelated transaction which cannot be parsed', async () => {
+      mockGetApiV0TransactionsUnconfirmed([
+        testUnparsableTransaction,
+        testMempoolTransactions[0],
+      ]);
+      const network = getNetwork(testTransaction.outputs[0].address);
+
+      const actualTxs = await network.getMempoolTransactions();
+
+      expect(
+        actualTxs.map((tx) =>
+          Buffer.from(tx.sigma_serialize_bytes()).toString('hex'),
+        ),
+      ).toEqual([testTransactionWithNullSpendingProofBytes]);
     });
   });
 

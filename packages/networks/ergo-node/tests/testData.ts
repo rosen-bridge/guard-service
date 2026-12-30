@@ -137,6 +137,16 @@ export const testBlockHeaders = {
 
 export const testMempoolTransactions = Array(100).fill(testTransaction);
 
+/**
+ * a transaction with a wrong id, spending and creating no box of the first
+ * output's address in `testTransaction`
+ */
+export const testUnparsableTransaction = {
+  ...testTransaction,
+  id: '0000000000000000000000000000000000000000000000000000000000000000',
+  outputs: [testTransaction.outputs[1]],
+};
+
 export const testAddressBoxes = [
   {
     globalIndex: 28571026n,

@@ -95,8 +95,11 @@ export const mockPostApiV0TransactionsSend = () => {
 
 /**
  * mock `getApiV0TransactionsUnconfirmed` of ergo explorer client
+ * @param txs
  */
-export const mockGetApiV0TransactionsUnconfirmed = () =>
+export const mockGetApiV0TransactionsUnconfirmed = (
+  txs: typeof testMempoolTransactions = testMempoolTransactions,
+) =>
   vi.mocked(ergoExplorerClientFactory).mockReturnValueOnce({
     v0: {
       getApiV0TransactionsUnconfirmed: async ({
@@ -106,11 +109,8 @@ export const mockGetApiV0TransactionsUnconfirmed = () =>
         offset: bigint;
         limit: bigint;
       }) => ({
-        items: testMempoolTransactions.slice(
-          Number(offset),
-          Number(offset + limit),
-        ),
-        total: testMempoolTransactions.length,
+        items: txs.slice(Number(offset), Number(offset + limit)),
+        total: txs.length,
       }),
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -94,8 +94,11 @@ export const mockSendTransactionAsBytes = () => {
 
 /**
  * mock `getUnconfirmedTransactions` of ergo node client
+ * @param txs
  */
-export const mockGetUnconfirmedTransactions = () =>
+export const mockGetUnconfirmedTransactions = (
+  txs: typeof testMempoolTransactions = testMempoolTransactions,
+) =>
   vi.mocked(ergoNodeClientFactory).mockReturnValueOnce({
     getUnconfirmedTransactions: async ({
       offset,
@@ -103,7 +106,7 @@ export const mockGetUnconfirmedTransactions = () =>
     }: {
       offset: number;
       limit: number;
-    }) => testMempoolTransactions.slice(Number(offset), Number(offset + limit)),
+    }) => txs.slice(Number(offset), Number(offset + limit)),
   } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
