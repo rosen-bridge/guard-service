@@ -683,7 +683,11 @@ class BitcoinRunesChain extends AbstractUtxoChain<
       } else {
         // extract amount of transfer based on remaining amount in the inputs
         let transferAmount = edict.amount;
-        if (inputAssets.tokens[tokenIndexInInput].value < edict.amount) {
+        if (edict.amount === 0n) {
+          // zero amount means all remaining units of the rune (Runes spec)
+          transferAmount = inputAssets.tokens[tokenIndexInInput].value;
+          inputAssets.tokens.splice(tokenIndexInInput, 1);
+        } else if (inputAssets.tokens[tokenIndexInInput].value < edict.amount) {
           this.logger.debug(
             `Overdrawn edict [${JsonBigInt.stringify(
               edict,
@@ -885,6 +889,7 @@ class BitcoinRunesChain extends AbstractUtxoChain<
    *   - Runestone should be defined
    *   - Runestone should not be a cenotaph
    *   - pointer should be defined and zero
+   *   - no edict should have zero amount
    *   - no edict should be redundant
    *   - edicts are only to order and transferring rune utxos
    * @param transaction the PaymentTransaction
@@ -993,12 +998,23 @@ class BitcoinRunesChain extends AbstractUtxoChain<
       return false;
     }
 
-    //-- no edict should be redundant
     if (stone.edicts === undefined) {
       this.logger.warn(baseError + `Runestone edicts is undefined`);
       return false;
     }
     const edictsLength = stone.edicts.length;
+
+    //-- no edict should have zero amount
+    for (let i = 0; i < edictsLength; i++) {
+      if (stone.edicts[i].amount === 0n) {
+        this.logger.warn(
+          baseError + `Runestone edict at index [${i}] has zero amount`,
+        );
+        return false;
+      }
+    }
+
+    //-- no edict should be redundant
     for (let i = 0; i < edictsLength - 1; i++) {
       for (let j = i + 1; j < edictsLength; j++) {
         if (
@@ -1387,7 +1403,6 @@ class BitcoinRunesChain extends AbstractUtxoChain<
       return false;
     }
 
-    const totalInputRunes = new Map<string, bigint>();
     for (let i = 0; i < psbt.inputCount; i++) {
       //-- verify input box id
       const input = psbt.txInputs[i];
@@ -1429,6 +1444,12 @@ class BitcoinRunesChain extends AbstractUtxoChain<
         return false;
       }
 
+      const receivedRuneIds = new Set(receivedRunes.map((rune) => rune.runeId));
+      if (receivedRuneIds.size !== receivedRunes.length) {
+        this.logger.warn(baseAssetError + `has duplicate Runes`);
+        return false;
+      }
+
       const expectedRunesMap = new Map(
         expectedRunes.map((rune) => [rune.runeId, rune.quantity]),
       );
@@ -1445,13 +1466,6 @@ class BitcoinRunesChain extends AbstractUtxoChain<
           );
           return false;
         }
-
-        // track total input runes across all inputs
-        const currentTotal = totalInputRunes.get(actualRune.runeId) || 0n;
-        totalInputRunes.set(
-          actualRune.runeId,
-          currentTotal + actualRune.quantity,
-        );
       }
     }
 

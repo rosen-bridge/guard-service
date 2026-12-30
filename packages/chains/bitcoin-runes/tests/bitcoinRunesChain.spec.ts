@@ -1160,6 +1160,43 @@ describe('BitcoinRunesChain', () => {
     });
 
     /**
+     * @target BitcoinRunesChain.extractTransactionOrder should allocate all
+     * remaining runes when edict amount is zero
+     * @dependencies
+     * @scenario
+     * - mock PaymentTransaction with a zero amount edict to the change box
+     *   followed by an edict to the order box
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should return mocked transaction order without token
+     */
+    it('should allocate all remaining runes when edict amount is zero', async () => {
+      // mock PaymentTransaction
+      const paymentTx = BitcoinRunesTransaction.fromJson(
+        testData.transaction1InvalidForms.generatePaymentTxString(
+          testData.transaction1InvalidForms.txData.zeroAmountEdict,
+        ),
+      );
+      const expectedOrder = [
+        {
+          ...testData.transaction1Order[0],
+          assets: {
+            ...testData.transaction1Order[0].assets,
+            tokens: [],
+          },
+        },
+      ];
+
+      // run test
+      const bitcoinRunesChain = await testUtils.generateChainObject(network);
+      const result = bitcoinRunesChain.extractTransactionOrder(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(expectedOrder);
+    });
+
+    /**
      * @target BitcoinRunesChain.extractTransactionOrder should wrap transaction
      * order successfully
      * @dependencies
@@ -1753,6 +1790,34 @@ describe('BitcoinRunesChain', () => {
       const paymentTx = BitcoinRunesTransaction.fromJson(
         testData.transaction1InvalidForms.generatePaymentTxString(
           testData.transaction1InvalidForms.txData.redundantEdict,
+        ),
+      );
+
+      // run test
+      const bitcoinRunesChain = await generateChainObject(network);
+      const result =
+        await bitcoinRunesChain.verifyTransactionExtraConditions(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(false);
+    });
+
+    /**
+     * @target: BitcoinRunesChain.verifyTransactionExtraConditions should return false
+     * when Runestone has an edict with zero amount
+     * @dependencies
+     * @scenario
+     * - mock a payment transaction with Runestone that has an edict with zero amount
+     * - run test
+     * - check returned value
+     * @expected
+     * - it should return false
+     */
+    it('should return false when Runestone has an edict with zero amount', async () => {
+      // mock a payment transaction
+      const paymentTx = BitcoinRunesTransaction.fromJson(
+        testData.transaction1InvalidForms.generatePaymentTxString(
+          testData.transaction1InvalidForms.txData.zeroAmountEdict,
         ),
       );
 
@@ -2569,6 +2634,73 @@ describe('BitcoinRunesChain', () => {
           return {
             ...testData.transaction2Input1Utxo,
             runes: [
+              {
+                runeId: '880890:3052',
+                quantity: 1000n,
+              },
+            ],
+          };
+        else
+          throw Error(
+            `TestError: getUtxo is called with wrong boxId [${boxId}]`,
+          );
+      });
+
+      // run test
+      const bitcoinRunesChain = await generateChainObject(network);
+      const result =
+        await bitcoinRunesChain.verifyPaymentTransaction(paymentTx);
+
+      // check returned value
+      expect(result).toEqual(false);
+
+      // check if function got called
+      expect(getUtxoSpy).toHaveBeenCalledTimes(2);
+      expect(getUtxoSpy.mock.calls[0][0]).toEqual(
+        testData.transaction2Input0BoxId,
+      );
+      expect(getUtxoSpy.mock.calls[1][0]).toEqual(
+        testData.transaction2Input1BoxId,
+      );
+    });
+
+    /**
+     * @target BitcoinRunesChain.verifyPaymentTransaction should return false
+     * when at least one input contains duplicate runes
+     * @dependencies
+     * @scenario
+     * - mock a BitcoinRunesTransaction with a duplicated rune in the 2nd input
+     * - mock `getUtxo` to return two different runes for the 2nd input
+     * - run test
+     * - check returned value
+     * - check if function got called
+     * @expected
+     * - it should return false
+     * - `getUtxo` should have been called for both inputs
+     */
+    it('should return false when at least one input contains duplicate runes', async () => {
+      // mock a BitcoinRunesTransaction with a duplicated rune in the 2nd input
+      const paymentTx = BitcoinRunesTransaction.fromJson(
+        testData.transaction2PaymentTransaction,
+      );
+      paymentTx.inputUtxos[1] = JsonBigInt.stringify({
+        ...testData.transaction2Input1Utxo,
+        runes: [
+          ...testData.transaction2Input1Utxo.runes,
+          ...testData.transaction2Input1Utxo.runes,
+        ],
+      });
+
+      // mock getUtxo to return two different runes for the 2nd input
+      const getUtxoSpy = vi.spyOn(network, 'getUtxo');
+      getUtxoSpy.mockImplementation(async (boxId: string) => {
+        if (boxId === testData.transaction2Input0BoxId)
+          return testData.transaction2Input0Utxo;
+        else if (boxId === testData.transaction2Input1BoxId)
+          return {
+            ...testData.transaction2Input1Utxo,
+            runes: [
+              ...testData.transaction2Input1Utxo.runes,
               {
                 runeId: '880890:3052',
                 quantity: 1000n,
