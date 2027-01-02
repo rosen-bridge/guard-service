@@ -2288,16 +2288,17 @@ describe('BitcoinRunesChain', () => {
     });
 
     /**
-     * @target AbstractChain.getAddressAssets should wrap native token value with Bitcoin BTC
+     * @target AbstractChain.getAddressAssets should not wrap native token value
+     * with Bitcoin BTC token set
      * @dependencies
      * @scenario
      * - mock a network object to return actual values for the assets
      * - run test
      * - check returned value
      * @expected
-     * - it should return the wrapped values
+     * - native token value should be unchanged
      */
-    it('should wrap native token value with Bitcoin BTC', async () => {
+    it('should not wrap native token value with Bitcoin BTC token set', async () => {
       // mock a network object to return actual values for the assets
       const getAddressAssetsSpy = vi.spyOn(network, 'getAddressAssets');
       getAddressAssetsSpy.mockResolvedValueOnce(testData.actualBalance);
@@ -2305,12 +2306,13 @@ describe('BitcoinRunesChain', () => {
       // run test
       const chain = await generateChainObject(network, undefined, [
         ...testData.multiDecimalBtcTokenMap,
+        ...testData.runesBtcTokenMap,
         ...testData.multiDecimalTokenMap,
       ]);
       const result = await chain.getAddressAssets('address');
 
       // check returned value
-      expect(result).toEqual(testData.wrappedBtcBalance);
+      expect(result).toEqual(testData.wrappedBalance);
     });
   });
 

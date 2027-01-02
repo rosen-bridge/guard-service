@@ -157,3 +157,11 @@ export const WID =
   '245341e0dda895feca93adbd2db9e643a74c50a1b3702db4c2535f23f1c72e6e';
 export const expectedCommitment =
   '32d5595a12048a13a7807505b26b11e4eae4c69a0c87c39ff7555600708bd23a';
+
+export const runesBtcTokenData = {
+  tokenId: 'btc-runes',
+  name: 'BTC',
+  decimals: 8,
+  isNativeToken: true,
+  amount: 0,
+};

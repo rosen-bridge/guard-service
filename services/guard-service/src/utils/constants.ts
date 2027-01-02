@@ -1,6 +1,6 @@
 import { BINANCE_CHAIN, BNB } from '@rosen-chains/binance';
 import { BITCOIN_CHAIN, BTC } from '@rosen-chains/bitcoin';
-import { BITCOIN_RUNES_CHAIN } from '@rosen-chains/bitcoin-runes';
+import { BITCOIN_RUNES_CHAIN, RUNES_BTC } from '@rosen-chains/bitcoin-runes';
 import { ADA, CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { DOGE, DOGE_CHAIN } from '@rosen-chains/doge';
 import { ERG, ERGO_CHAIN } from '@rosen-chains/ergo';
@@ -85,7 +85,7 @@ const ChainNativeToken: Record<string, string> = {
   [FIRO_CHAIN]: FIRO,
   [HANDSHAKE_CHAIN]: HNS,
   [BINANCE_CHAIN]: BNB,
-  [BITCOIN_RUNES_CHAIN]: BTC,
+  [BITCOIN_RUNES_CHAIN]: RUNES_BTC,
 };
 
 const ChainConfigKey: Record<string, string> = {

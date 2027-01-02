@@ -3,7 +3,7 @@ import { chunk } from 'lodash-es';
 import { RosenTokens } from '@rosen-bridge/tokens';
 import { BINANCE_CHAIN, BNB } from '@rosen-chains/binance';
 import { BITCOIN_CHAIN, BTC } from '@rosen-chains/bitcoin';
-import { BITCOIN_RUNES_CHAIN } from '@rosen-chains/bitcoin-runes';
+import { BITCOIN_RUNES_CHAIN, RUNES_BTC } from '@rosen-chains/bitcoin-runes';
 import { ADA, CARDANO_CHAIN } from '@rosen-chains/cardano';
 import { KOIOS_NETWORK } from '@rosen-chains/cardano-koios-network';
 import { DOGE, DOGE_CHAIN } from '@rosen-chains/doge';
@@ -88,7 +88,7 @@ class BalanceHandler {
             Configs.balanceHandler.binance.tokensPerIteration.rpc;
           break;
         case BITCOIN_RUNES_CHAIN:
-          this.nativeTokenIds[chain] = BTC;
+          this.nativeTokenIds[chain] = RUNES_BTC;
           this.chainsTokensPerIteration[chain] =
             Configs.balanceHandler.bitcoinRunes.tokensPerIteration.rpc;
           break;

@@ -207,6 +207,16 @@
         "residency": "native",
         "extra": {}
       }
+    },
+    {
+      "bitcoin-runes": {
+        "tokenId": "btc-runes",
+        "name": "BTC",
+        "decimals": 8,
+        "type": "native",
+        "residency": "native",
+        "extra": {}
+      }
     }
   ]
 }

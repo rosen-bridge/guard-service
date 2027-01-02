@@ -4,3 +4,4 @@ export const OP_RETURN_OPCODE = '6a';
 export const NATIVE_SEGWIT_SCRIPT_PREFIX = '0014';
 export const TAPROOT_SCRIPT_PREFIX = '5120';
 export const MINIMUM_BTC_FOR_NATIVE_SEGWIT_OUTPUT = 294n;
+export const RUNES_BTC = 'btc-runes';

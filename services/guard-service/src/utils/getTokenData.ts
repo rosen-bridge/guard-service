@@ -1,6 +1,3 @@
-import { BTC } from '@rosen-chains/bitcoin';
-import { BITCOIN_RUNES_CHAIN } from '@rosen-chains/bitcoin-runes';
-
 import GuardsErgoConfigs from '../configs/guardsErgoConfigs';
 import { TokenHandler } from '../handlers/tokenHandler';
 import { TokenData } from '../types/api';
@@ -31,24 +28,13 @@ export const getTokenData = (
     };
   }
 
-  // handle Bitcoin for bitcoin-runes chain
-  if (sourceChain === BITCOIN_RUNES_CHAIN && sourceChainTokenId === BTC) {
-    return {
-      tokenId: sourceChainTokenId,
-      name: 'BTC',
-      decimals: 8,
-      isNativeToken: true,
-      amount: 0,
-    };
-  }
-
-  const tokenMapRes = TokenHandler.getInstance()
+  const tokenSet = TokenHandler.getInstance()
     .getTokenMap()
-    .search(sourceChain, {
-      tokenId: sourceChainTokenId,
-    });
-  if (tokenMapRes.length === 0) {
-    // token is not found in token map
+    .getTokenSet(sourceChainTokenId, true);
+  // `getTokenSet` searches only by token id, so the found set may belong to other
+  // chains (e.g. `btc` on `bitcoin-runes` finds the token set of Bitcoin)
+  if (!tokenSet?.[sourceChain]) {
+    // token is not found on the source chain
     if (sourceChain === targetChain) {
       // source and target chain are same, return unsupported token
       return {
@@ -61,11 +47,16 @@ export const getTokenData = (
     } else {
       // cannot fetch token data of another chain if token is not found
       throw Error(
-        `token [${sourceChainTokenId}] of chain [${sourceChain}] is not found in TokenMap`,
+        `Cannot get data of unsupported token [${sourceChainTokenId}] for two different chains [${sourceChain}] and [${targetChain}]`,
       );
     }
   } else {
-    const tokenData = tokenMapRes[0][targetChain];
+    const tokenData = tokenSet[targetChain];
+    if (!tokenData) {
+      throw Error(
+        `token [${sourceChainTokenId}] of chain [${sourceChain}] is not supported on chain [${targetChain}]`,
+      );
+    }
     const significantDecimals = TokenHandler.getInstance()
       .getTokenMap()
       .getSignificantDecimals(sourceChainTokenId);

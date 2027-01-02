@@ -24,7 +24,7 @@ import {
   TransactionType,
   ValidityStatus,
 } from '@rosen-chains/abstract-chain';
-import { BITCOIN_CHAIN, BTC, getPsbtTxInputBoxId } from '@rosen-chains/bitcoin';
+import { getPsbtTxInputBoxId } from '@rosen-chains/bitcoin';
 
 import BitcoinRunesTransaction from './bitcoinRunesTransaction';
 import {
@@ -32,6 +32,7 @@ import {
   MINIMUM_BTC_FOR_NATIVE_SEGWIT_OUTPUT,
   NATIVE_SEGWIT_SCRIPT_PREFIX,
   OP_RETURN_OPCODE,
+  RUNES_BTC,
 } from './constants';
 import AbstractBitcoinRunesNetwork from './network/abstractBitcoinRunesNetwork';
 import Serializer from './serializer';
@@ -52,7 +53,7 @@ class BitcoinRunesChain extends AbstractUtxoChain<
   declare network: AbstractBitcoinRunesNetwork;
   declare configs: BitcoinRunesConfigs;
   CHAIN = BITCOIN_RUNES_CHAIN;
-  NATIVE_TOKEN_ID = BTC;
+  NATIVE_TOKEN_ID = RUNES_BTC;
   extractor: BitcoinRunesRosenExtractor;
   protected boxSelection: BitcoinRunesBoxSelection;
   protected signMediator: EcdsaSignMediator;
@@ -142,7 +143,12 @@ class BitcoinRunesChain extends AbstractUtxoChain<
     );
 
     if (!(await this.hasLockAddressEnoughAssets(requiredAssets))) {
-      const unwrappedRequiredAssets = this.unwrapAssetBalance(requiredAssets);
+      const unwrappedRequiredAssets = ChainUtils.unwrapAssetBalance(
+        requiredAssets,
+        this.tokenMap,
+        this.NATIVE_TOKEN_ID,
+        this.CHAIN,
+      );
       const neededBtc = unwrappedRequiredAssets.nativeToken.toString();
       const neededRunes = JsonBigInt.stringify(unwrappedRequiredAssets.tokens);
       throw new NotEnoughAssetsError(
@@ -256,8 +262,12 @@ class BitcoinRunesChain extends AbstractUtxoChain<
       const orderRequiredAssets = structuredClone(order.assets);
       orderRequiredAssets.nativeToken +=
         2n * MINIMUM_BTC_FOR_NATIVE_SEGWIT_OUTPUT; // Required BTC for Universal change and transferring Rune change boxes are considered here
-      const unwrappedRequiredAssets =
-        this.unwrapAssetBalance(orderRequiredAssets);
+      const unwrappedRequiredAssets = ChainUtils.unwrapAssetBalance(
+        orderRequiredAssets,
+        this.tokenMap,
+        this.NATIVE_TOKEN_ID,
+        this.CHAIN,
+      );
 
       // generate iterator for address boxes to cover required runes
       const getAddressRunesBoxes = this.network.getAddressRunesBoxes;
@@ -1169,39 +1179,6 @@ class BitcoinRunesChain extends AbstractUtxoChain<
   };
 
   /**
-   * gets the amount of each asset in the address
-   *
-   * Note: Overriding `AbstractChain.getAddressAssets`, since native token is BTC and
-   * should wrap it with BITCOIN_CHAIN
-   * @param address
-   * @param tokenIds
-   * @returns an object containing the amount of each asset
-   */
-  getAddressAssets = async (
-    address: string,
-    tokenIds?: string[],
-  ): Promise<AssetBalance> => {
-    if (address === '') {
-      this.logger.debug(`returning empty assets for address [${address}]`);
-      return { nativeToken: 0n, tokens: [] };
-    }
-    const rawBalance = await this.network.getAddressAssets(address);
-    const wrappedNativeToken = this.wrapBtc(rawBalance.nativeToken).amount;
-    const targetAssets =
-      tokenIds === undefined
-        ? rawBalance.tokens
-        : rawBalance.tokens.filter((token) => tokenIds.includes(token.id));
-    const wrappedAssets = targetAssets.map((token) => ({
-      id: token.id,
-      value: this.tokenMap.wrapAmount(token.id, token.value, this.CHAIN).amount,
-    }));
-    return {
-      nativeToken: wrappedNativeToken,
-      tokens: wrappedAssets,
-    };
-  };
-
-  /**
    * submits a transaction to the blockchain
    * @param transaction the transaction
    */
@@ -1505,36 +1482,14 @@ class BitcoinRunesChain extends AbstractUtxoChain<
    * @param amount
    */
   protected wrapBtc = (amount: bigint): RosenAmount =>
-    this.tokenMap.wrapAmount(this.NATIVE_TOKEN_ID, amount, BITCOIN_CHAIN);
+    this.tokenMap.wrapAmount(this.NATIVE_TOKEN_ID, amount, this.CHAIN);
 
   /**
    * unwraps btc amount
    * @param amount
    */
   protected unwrapBtc = (amount: bigint): RosenAmount =>
-    this.tokenMap.unwrapAmount(this.NATIVE_TOKEN_ID, amount, BITCOIN_CHAIN);
-
-  /**
-   * unwraps amount of the native token and all tokens in AssetBalance
-   * @param balance the AssetBalance object
-   */
-  protected unwrapAssetBalance = (balance: AssetBalance): AssetBalance => {
-    const result = structuredClone(balance);
-    result.nativeToken = this.tokenMap.unwrapAmount(
-      this.NATIVE_TOKEN_ID,
-      result.nativeToken,
-      BITCOIN_CHAIN,
-    ).amount;
-    result.tokens.forEach(
-      (token) =>
-        (token.value = this.tokenMap.unwrapAmount(
-          token.id,
-          token.value,
-          this.CHAIN,
-        ).amount),
-    );
-    return result;
-  };
+    this.tokenMap.unwrapAmount(this.NATIVE_TOKEN_ID, amount, this.CHAIN);
 }
 
 export default BitcoinRunesChain;

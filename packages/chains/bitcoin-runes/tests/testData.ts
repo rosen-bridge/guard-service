@@ -30,6 +30,19 @@ export const multiDecimalBtcTokenMap: RosenTokens = [
   },
 ];
 
+export const runesBtcTokenMap: RosenTokens = [
+  {
+    'bitcoin-runes': {
+      tokenId: 'btc-runes',
+      name: 'BTC',
+      decimals: 8,
+      type: 'native',
+      residency: 'native',
+      extra: {},
+    },
+  },
+];
+
 export const multiDecimalTokenMap: RosenTokens = [
   {
     ergo: {
@@ -90,23 +103,6 @@ export const actualBalance: AssetBalance = {
 };
 export const wrappedBalance: AssetBalance = {
   nativeToken: 10002n,
-  tokens: [
-    {
-      id: '880890:3052',
-      value: 45n,
-    },
-    {
-      id: '880891:4054',
-      value: 556600n,
-    },
-    {
-      id: '880892:5056',
-      value: 123n,
-    },
-  ],
-};
-export const wrappedBtcBalance: AssetBalance = {
-  nativeToken: 101n,
   tokens: [
     {
       id: '880890:3052',
